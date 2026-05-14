@@ -15,7 +15,8 @@ export interface ActionLine {
 export type ScriptLine = VoiceLine | ActionLine;
 
 // NAME (voice label): text  — NAME can be multiple uppercase words
-const CHARACTER_RE = /^([A-Z][A-Z\s]+?)\s+\(([^)]+)\):\s*(.+)$/;
+// Greedy .+ handles nested parens in voice IDs: Daniel (Enhanced), Eddy (Spanish (Mexico))
+const CHARACTER_RE = /^([A-Z][A-Z\s]+?)\s+\((.+)\):\s*(.+)$/;
 const ACTION_RE = /^\[ACTION:\s*(.+)\]$/;
 const NARRATOR_RE = /^VOICE:\s*(.+)$/;
 

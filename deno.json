@@ -1,5 +1,8 @@
 {
   "tasks": {
+    "render:ep01": "deno run --allow-read --allow-write --allow-run src/video/orchestrator.ts --script episodes/ep01/script.md --out episodes/ep01/output.mp4",
+    "render:ep01:short": "deno run --allow-read --allow-write --allow-run src/video/orchestrator.ts --script shorts/ep01-short/script.md --out shorts/ep01-short/output.mp4 --width 1080 --height 1920",
+    "render:ep01:dry": "deno run --allow-read --allow-write --allow-run src/video/orchestrator.ts --script episodes/ep01/script.md --out episodes/ep01/output.mp4 --dry-run",
     "test": "deno test --allow-net --allow-read src/ scripts/analyze_signs_test.ts spec/linear-a-fsm-validator-test.ts spec/linear-a-peer-review-test.ts",
     "test:canonical": "deno test --allow-net src/canonical_octet_test.ts",
     "test:analyze": "deno test --allow-read scripts/analyze_signs_test.ts",
