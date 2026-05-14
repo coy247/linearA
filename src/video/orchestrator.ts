@@ -91,7 +91,8 @@ interface Segment {
   kind:      SegKind;
   text?:     string;
   sign?:     string;
-  voiceId?:  string;
+  speaker?:  string;   // character name (Reign, Solstice, …) or "NARRATOR"
+  voiceId?:  string;   // macOS voice ID passed to `say`
   durSecs?:  number;
   audioPath: string;
   vidPath:   string;
@@ -106,7 +107,7 @@ for (const line of lines) {
 
   if (line.type === "voice") {
     const v = line as VoiceLine;
-    segments.push({ id, kind: "voice", text: v.text, voiceId: v.voiceId, audioPath, vidPath });
+    segments.push({ id, kind: "voice", text: v.text, speaker: v.speaker, voiceId: v.voiceId, audioPath, vidPath });
   } else {
     const instr = line.instruction;
     const upper = instr.toUpperCase();
@@ -133,7 +134,7 @@ if (DRY) console.log("  DRY RUN\n");
 
 for (const s of segments) {
   const label = s.kind === "voice"
-    ? `${s.voiceId}: "${(s.text ?? "").slice(0, 55)}"`
+    ? `${s.speaker ?? s.voiceId}: "${(s.text ?? "").slice(0, 55)}"`
     : s.kind === "sign"    ? `SIGN ${s.sign}`
     : s.kind === "title"   ? `TITLE "${s.text}"`
     : `SILENCE ${s.durSecs}s`;
