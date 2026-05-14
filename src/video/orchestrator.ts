@@ -17,12 +17,12 @@ import { generateAll }           from "./voice-gen.ts";
 import type { VoiceLine }        from "./script-parser.ts";
 import {
   buildAudioOverBlack,
-  buildTitleCard,
+  renderTitleCard,
+  renderSignDisplay,
   buildSilence,
   writeConcatList,
   concatCmd,
   runFfmpeg,
-  NOTO_LINEAR_A_FONT,
 }                                 from "./ffmpeg-compose.ts";
 import { isCached, markCached }  from "./cache.ts";
 
@@ -176,16 +176,9 @@ for (const s of segments) {
   if (s.kind === "voice") {
     await runFfmpeg(buildAudioOverBlack({ audioPath: s.audioPath, outputPath: s.vidPath, ...dims }));
   } else if (s.kind === "sign") {
-    await runFfmpeg([
-      "-f", "lavfi",
-      "-i", `color=c=0x1a1008:size=${WIDTH}x${HEIGHT}:rate=30`,
-      "-vf", `drawtext=fontfile=${NOTO_LINEAR_A_FONT}:text='${s.sign}':fontcolor=0x2a6b8a:fontsize=240:x=(w-text_w)/2:y=(h-text_h)/2`,
-      "-t", String(s.durSecs ?? 3),
-      "-c:v", "libx264", "-pix_fmt", "yuv420p", "-an",
-      s.vidPath,
-    ]);
+    await renderSignDisplay({ sign: s.sign ?? "𐝫", durationSecs: s.durSecs ?? 3, outputPath: s.vidPath, ...dims });
   } else if (s.kind === "title") {
-    await runFfmpeg(buildTitleCard({ text: s.text ?? "", durationSecs: s.durSecs ?? 3, outputPath: s.vidPath, ...dims }));
+    await renderTitleCard({ text: s.text ?? "", durationSecs: s.durSecs ?? 3, outputPath: s.vidPath, ...dims });
   } else if (s.kind === "silence") {
     await runFfmpeg(buildSilence({ durationSecs: s.durSecs ?? 1, outputPath: s.vidPath, ...dims }));
   }
@@ -196,6 +189,9 @@ for (const s of segments) {
 // ── Concat ────────────────────────────────────────────────────────────────────
 
 console.log(`\nConcatenating → ${OUT}`);
-await writeConcatList({ segmentPaths: segments.map(s => s.vidPath), listPath: LIST_PATH, outputPath: OUT });
-await runFfmpeg(concatCmd({ segmentPaths: segments.map(s => s.vidPath), listPath: LIST_PATH, outputPath: OUT }));
+const cwd = Deno.cwd();
+const absPaths = segments.map(s => s.vidPath.startsWith("/") ? s.vidPath : `${cwd}/${s.vidPath}`);
+const absOut   = OUT.startsWith("/") ? OUT : `${cwd}/${OUT}`;
+await writeConcatList({ segmentPaths: absPaths, listPath: LIST_PATH, outputPath: absOut });
+await runFfmpeg(concatCmd({ segmentPaths: absPaths, listPath: LIST_PATH, outputPath: absOut }));
 console.log(`\n✓  ${OUT}`);

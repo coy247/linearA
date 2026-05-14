@@ -1,9 +1,15 @@
 export const NOTO_LINEAR_A_FONT =
   "/System/Library/Fonts/Supplemental/NotoSansLinearA-Regular.ttf";
 
-const BG_COLOR = "0x1a1008";
+export const TITLE_FONT =
+  "/Volumes/Macintosh NVMe/edgarzaro/Library/Fonts/JetBrainsMonoNerdFont-Regular.ttf";
+
+const BG_COLOR   = "0x1a1008";
+const BG_HEX     = "#1a1008";   // ImageMagick format
 const TEXT_COLOR = "0xf5efe0";
+const TEXT_HEX   = "#f5efe0";
 const SIGN_COLOR = "0x2a6b8a";
+const SIGN_HEX   = "#2a6b8a";
 
 interface VideoDimensions {
   width: number;
@@ -118,4 +124,64 @@ export async function runFfmpeg(args: string[]): Promise<void> {
   if (code !== 0) {
     throw new Error(`ffmpeg failed: ${new TextDecoder().decode(stderr)}`);
   }
+}
+
+async function runMagick(args: string[]): Promise<void> {
+  const p = new Deno.Command("magick", { args });
+  const { code, stderr } = await p.output();
+  if (code !== 0) {
+    throw new Error(`magick failed: ${new TextDecoder().decode(stderr)}`);
+  }
+}
+
+/**
+ * Render a title card by: (1) magick → PNG, (2) ffmpeg loop → MP4.
+ * Avoids the drawtext filter which requires libfreetype in ffmpeg.
+ */
+export async function renderTitleCard(opts: TitleCardOpts): Promise<void> {
+  const pngPath = opts.outputPath.replace(/\.mp4$/, "_frame.png");
+  await runMagick([
+    "-size", `${opts.width}x${opts.height}`,
+    `xc:${BG_HEX}`,
+    "-font", TITLE_FONT,
+    "-pointsize", "72",
+    "-fill", TEXT_HEX,
+    "-gravity", "center",
+    "-annotate", "0", opts.text,
+    pngPath,
+  ]);
+  await runFfmpeg([
+    "-loop", "1", "-i", pngPath,
+    "-t", String(opts.durationSecs),
+    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-vf", "fps=30",
+    opts.outputPath,
+  ]);
+  await Deno.remove(pngPath).catch(() => {});
+}
+
+/**
+ * Render a Linear A sign display: (1) magick → PNG, (2) ffmpeg loop → MP4.
+ */
+export async function renderSignDisplay(
+  opts: { sign: string; durationSecs: number; outputPath: string } & VideoDimensions,
+): Promise<void> {
+  const pngPath = opts.outputPath.replace(/\.mp4$/, "_frame.png");
+  await runMagick([
+    "-size", `${opts.width}x${opts.height}`,
+    `xc:${BG_HEX}`,
+    "-font", NOTO_LINEAR_A_FONT,
+    "-pointsize", "240",
+    "-fill", SIGN_HEX,
+    "-gravity", "center",
+    "-annotate", "0", opts.sign,
+    pngPath,
+  ]);
+  await runFfmpeg([
+    "-loop", "1", "-i", pngPath,
+    "-t", String(opts.durationSecs),
+    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-vf", "fps=30",
+    "-an",
+    opts.outputPath,
+  ]);
+  await Deno.remove(pngPath).catch(() => {});
 }
