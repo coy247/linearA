@@ -1,0 +1,207 @@
+{
+  "version": "1.0",
+  "projectName": "Undeciphered — YouTube Channel Production Pipeline",
+  "description": "Full-stack production pipeline for the Undeciphered YouTube series teaching Linear A. Layers Ed's Voice narration, Remotion-animated b-roll compositing, Manim data visualizations, and Fabric-driven script/metadata generation into a domain-reductive render engine that caches each production domain independently.",
+  "tasks": [
+    {
+      "id": "T01",
+      "title": "Character system — BLID determinism + 5 archetypes",
+      "description": "Implement src/video/character-system.ts. SHA-256 BLID computation, slot mapping [1-5], archetype lookup for Reign (Daniel Enhanced), Solstice (Eddy Spanish Mexico), Meridian (Fred), Braxxxton (Evan Enhanced), Vessel (Ava Enhanced). TDD — tests first.",
+      "status": "todo",
+      "priority": "high",
+      "dependencies": [],
+      "domain": "pipeline-core",
+      "estimatedMinutes": 20
+    },
+    {
+      "id": "T02",
+      "title": "Script parser — two-track VOICE/ACTION/CHARACTER → ScriptLine[]",
+      "description": "Implement src/video/script-parser.ts. Parse VOICE: lines (Ed's Voice), [ACTION: ...] lines, CHARACTER (voice): lines into typed ScriptLine[]. Sequential segmentId assignment. TDD.",
+      "status": "todo",
+      "priority": "high",
+      "dependencies": ["T01"],
+      "domain": "pipeline-core",
+      "estimatedMinutes": 20
+    },
+    {
+      "id": "T03",
+      "title": "Voice generation — say wrapper with per-voice rate table",
+      "description": "Implement src/video/voice-gen.ts. buildSayCommand() constructs say invocation per voice. VOICE_RATES table for all 6 voices. generateAll() batches segments. Tests verify command construction only — no audio IO in tests.",
+      "status": "todo",
+      "priority": "high",
+      "dependencies": ["T02"],
+      "domain": "pipeline-core",
+      "estimatedMinutes": 20
+    },
+    {
+      "id": "T04",
+      "title": "FFmpeg composer — segment type builders",
+      "description": "Implement src/video/ffmpeg-compose.ts. buildAudioOverBlack, buildSignDisplay (NotoSansLinearA drawtext), buildTitleCard, buildSilence, concatCmd, runFfmpeg. Color palette: bg #1a1008, text #f5efe0, sign #2a6b8a. TDD.",
+      "status": "todo",
+      "priority": "high",
+      "dependencies": ["T02"],
+      "domain": "pipeline-core",
+      "estimatedMinutes": 25
+    },
+    {
+      "id": "T09",
+      "title": "Domain cache layer — segment fingerprinting + skip-if-unchanged",
+      "description": "Implement src/video/cache.ts. fingerprint(segmentId, inputs) = SHA-256 of script text + voice params + action instruction. Cache at .render-cache/fingerprints.json. renderEpisode() skips segments whose fingerprint matches last render. Reduces re-render cost to only dirty segments — critical for domain reductive approach.",
+      "status": "todo",
+      "priority": "high",
+      "dependencies": ["T03", "T04"],
+      "domain": "pipeline-core",
+      "estimatedMinutes": 25
+    },
+    {
+      "id": "T05",
+      "title": "Remotion setup — Node subprocess + b-roll composition layer",
+      "description": "Install Remotion in node/ subdirectory. Create node/src/Episode.tsx — React composition with AbsoluteFill layers: b-roll video track, sign overlay, kinetic typography, audio sync. Export headless render CLI: node/render.mjs. Wire from Deno via Deno.Command. Supports 1920x1080 and 1080x1920 (Shorts).",
+      "status": "todo",
+      "priority": "high",
+      "dependencies": ["T04"],
+      "domain": "motion-graphics",
+      "estimatedMinutes": 45
+    },
+    {
+      "id": "T06",
+      "title": "Manim setup — Python subprocess for data visualization segments",
+      "description": "Create manim/sign_frequency.py (bar chart from corpus/analysis/sign-frequency.json, top 20 signs) and manim/fsm_diagram.py (ONSET→BODY→CODA animation). Deno wrapper: src/video/manim-gen.ts. Used for sign frequency reveals and cross-script comparison segments.",
+      "status": "todo",
+      "priority": "medium",
+      "dependencies": ["T04"],
+      "domain": "motion-graphics",
+      "estimatedMinutes": 40
+    },
+    {
+      "id": "T07",
+      "title": "B-roll sourcing — Pixabay/Pexels + Europeana tablet assets",
+      "description": "Create scripts/fetch-broll.ts. Downloads: Pixabay ancient Greece 4K clips (royalty-free), Wikimedia Commons Haghia Triada fresco images, Europeana Minoan tablet photos. Saves to assets/broll/ with tags [aegean, fresco, tablet, crete, minoan, archaeology]. Index: assets/broll/index.json.",
+      "status": "todo",
+      "priority": "medium",
+      "dependencies": ["T05"],
+      "domain": "assets",
+      "estimatedMinutes": 30
+    },
+    {
+      "id": "T08",
+      "title": "AI b-roll generation — Kling/Runway API for Minoan reconstruction",
+      "description": "Create src/video/ai-broll.ts. Kling API (Runway fallback) with archaeologically grounded prompts: Palace of Knossos exterior, Minoan fresco detail, ancient clay tablet close-up, Aegean coastline. Each prompt validated against GORILA descriptions — no invented archaeology. Saves to assets/ai-broll/.",
+      "status": "todo",
+      "priority": "low",
+      "dependencies": ["T07"],
+      "domain": "assets",
+      "estimatedMinutes": 30
+    },
+    {
+      "id": "T11",
+      "title": "Fabric pattern — create_undeciphered_episode_script",
+      "description": "Create fabric/create_undeciphered_episode_script/system.md. Pattern generates two-track episode scripts given: sign focus, tablet reference, audience country. Validates: no decipherment claims, all facts cite GORILA or SigLA, Chespirito rules enforced (character never achieves goal). Wire: echo '<brief>' | ~/go/bin/fabric -p create_undeciphered_episode_script",
+      "status": "todo",
+      "priority": "high",
+      "dependencies": ["T02"],
+      "domain": "fabric",
+      "estimatedMinutes": 20
+    },
+    {
+      "id": "T12",
+      "title": "Fabric pattern — create_undeciphered_metadata",
+      "description": "Create fabric/create_undeciphered_metadata/system.md. Given a two-track script, outputs: YouTube title (≤60 chars), description (125-char hook + body), 15 tags, chapter timestamps, pinned comment with restaurant-funnel language. Wire to scripts/gen-metadata.ts → episodes/epNN/metadata.json.",
+      "status": "todo",
+      "priority": "medium",
+      "dependencies": ["T11"],
+      "domain": "fabric",
+      "estimatedMinutes": 20
+    },
+    {
+      "id": "T13",
+      "title": "Fabric pattern — create_undeciphered_broll_prompts",
+      "description": "Create fabric/create_undeciphered_broll_prompts/system.md. Given an [ACTION] line, outputs an AI video generation prompt grounded in Minoan archaeology — only what material evidence supports (fresco iconography, tablet contexts, Aegean Bronze Age material culture). Wire to src/video/ai-broll.ts.",
+      "status": "todo",
+      "priority": "medium",
+      "dependencies": ["T08", "T11"],
+      "domain": "fabric",
+      "estimatedMinutes": 20
+    },
+    {
+      "id": "T14",
+      "title": "Fabric pattern — analyze_undeciphered_retention",
+      "description": "Create fabric/analyze_undeciphered_retention/system.md. Analyzes episode script for: retention cliff points, pacing score per segment, first-60-second hook strength (target: 32% retention gain benchmark, 42.1% educational how-to average). Outputs suggested cuts before render.",
+      "status": "todo",
+      "priority": "medium",
+      "dependencies": ["T12"],
+      "domain": "fabric",
+      "estimatedMinutes": 20
+    },
+    {
+      "id": "T10",
+      "title": "Episode orchestrator — multi-track render (Remotion + Manim + FFmpeg)",
+      "description": "Refactor src/video/render-episode.ts. Three parallel tracks: (A) voice segments via voice-gen, (B) animated b-roll via Remotion subprocess, (C) data viz via Manim subprocess. FFmpeg final composite. --width/--height flags for Shorts. Cache layer from T09 gates all segment renders.",
+      "status": "todo",
+      "priority": "high",
+      "dependencies": ["T05", "T06", "T09"],
+      "domain": "pipeline-core",
+      "estimatedMinutes": 40
+    },
+    {
+      "id": "T20",
+      "title": "Episode template system — shared asset deduplication",
+      "description": "Create src/video/episode-template.ts. EpisodeTemplate defines shared assets (intro animation, 𐙂 thread ending, character entry animations, Aegean b-roll pool) inherited by every episode. Per-episode scripts only specify what changes. Reduces per-episode render cost ~60%. Index: assets/shared/index.json.",
+      "status": "todo",
+      "priority": "medium",
+      "dependencies": ["T10"],
+      "domain": "pipeline-core",
+      "estimatedMinutes": 35
+    },
+    {
+      "id": "T15",
+      "title": "Episode 1 script — full two-track cold open through 𐙂 thread",
+      "description": "Write episodes/ep01/script.md. 7-8 min: cold open (𐝫), pile-on (all 5 characters), tablet HT3, GORILA+SigLA scholar layer, unexpected countries mechanic, 𐙂 thread (5s silence). Run through analyze_undeciphered_retention fabric pattern before finalizing.",
+      "status": "todo",
+      "priority": "high",
+      "dependencies": ["T11", "T14"],
+      "domain": "content",
+      "estimatedMinutes": 30
+    },
+    {
+      "id": "T16",
+      "title": "Episode 1 Short — 55s vertical script (1080x1920)",
+      "description": "Write shorts/ep01-short/script.md. Single sign (𐝫), Reign correction, punchline, unlock hook. Not a clip from full episode — written separately for Shorts algorithm. Run through analyze_undeciphered_retention pattern.",
+      "status": "todo",
+      "priority": "medium",
+      "dependencies": ["T15"],
+      "domain": "content",
+      "estimatedMinutes": 15
+    },
+    {
+      "id": "T17",
+      "title": "Episode 1 metadata — title, description, tags, chapters, pinned comment",
+      "description": "Run: cat episodes/ep01/script.md | ~/go/bin/fabric -p create_undeciphered_metadata > episodes/ep01/metadata.json. Verify: title ≤60 chars, 125-char hook, 15 tags, chapters match script, pinned comment has funnel language ('Watch 3. Any 3. Something unlocks.').",
+      "status": "todo",
+      "priority": "medium",
+      "dependencies": ["T12", "T15"],
+      "domain": "content",
+      "estimatedMinutes": 15
+    },
+    {
+      "id": "T18",
+      "title": "Episode 1 render — full pipeline end-to-end",
+      "description": "Run: deno task render:ep01. Quality gates: (1) ffprobe: 7-9min, 1920x1080, AAC audio. (2) Cold open: 𐝫 animates on Aegean-toned background, Ed's Voice flat narration. (3) 𐙂 thread ending: 5s hold, silence, fade. (4) One character scene: Reign + lanyard. (5) One Manim data viz segment renders correctly.",
+      "status": "todo",
+      "priority": "high",
+      "dependencies": ["T10", "T15"],
+      "domain": "render",
+      "estimatedMinutes": 60
+    },
+    {
+      "id": "T19",
+      "title": "Episode 1 Short render — vertical 1080x1920",
+      "description": "Run: deno run --allow-read --allow-write --allow-run src/video/render-episode.ts shorts/ep01-short --width 1080 --height 1920. Quality gate: ffprobe 55-58s, 1080x1920. Watch full short end-to-end.",
+      "status": "todo",
+      "priority": "medium",
+      "dependencies": ["T18", "T16"],
+      "domain": "render",
+      "estimatedMinutes": 20
+    }
+  ]
+}

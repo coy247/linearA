@@ -1,0 +1,23 @@
+{
+  "version": "1.0",
+  "agent": {
+    "command": "claude",
+    "permissionMode": "acceptEdits",
+    "model": null
+  },
+  "project": {
+    "testCommand": "deno test --allow-net --allow-read src/video/",
+    "typecheckCommand": "deno check src/video/",
+    "buildCommand": "deno task render:ep01"
+  },
+  "ui": {
+    "port": 4242,
+    "theme": "system"
+  },
+  "execution": {
+    "maxConcurrent": 3,
+    "timeout": 30,
+    "enableQA": true,
+    "qaMaxRetries": 2
+  }
+}
