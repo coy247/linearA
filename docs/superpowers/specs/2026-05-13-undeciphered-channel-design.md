@@ -84,29 +84,29 @@ If a character achieves their goal, the scene falls flat. The goal must remain o
 
 | Name | Archetype | Voice Engine | BLID Slot | Goal | Structural Block | Recovery |
 |------|-----------|-------------|-----------|------|-----------------|----------|
-| **Pilot** | THE ACTUALLY | Daniel (Enhanced) | 1 | Correct one factual error, be thanked | Narrator never gets anything wrong | Reframes the correction as "adding depth" |
-| **True** | THE HERITAGE WARRIOR | Eddy (Spanish Mexico) | 2 | Establish that Linear A belongs to his people | GORILA attribution is always Minoan, never regional | Adopts the Minoans into his heritage |
-| **Moon Unit** | THE ADJACENT | Fred | 3 | Prove Linear A connects to one other thing | The connection always requires one more step | Declares the missing step "obvious" |
-| **Jaxon** | THE LINKEDIN | Evan (Enhanced) | 4 | Extract a professional takeaway | Scholarship refuses to have takeaways | Reframes the block itself as the takeaway |
-| **Apple** | THE WELLNESS | Ava (Enhanced) | 5 | Bring Linear A into her healing practice | Signs don't have English meanings | Assigns emotional resonance to the shape |
+| **Reign** | THE ACTUALLY | Daniel (Enhanced) | 1 | Correct one factual error, be thanked | Narrator never gets anything wrong | Reframes the correction as "adding depth" |
+| **Solstice** | THE HERITAGE WARRIOR | Eddy (Spanish Mexico) | 2 | Establish that Linear A belongs to his people | GORILA attribution is always Minoan, never regional | Adopts the Minoans into his heritage |
+| **Meridian** | THE ADJACENT | Fred | 3 | Prove Linear A connects to one other thing | The connection always requires one more step | Declares the missing step "obvious" |
+| **Braxxxton** | THE LINKEDIN | Evan (Enhanced) | 4 | Extract a professional takeaway | Scholarship refuses to have takeaways | Reframes the block itself as the takeaway |
+| **Vessel** | THE WELLNESS | Ava (Enhanced) | 5 | Bring Linear A into her healing practice | Signs don't have English meanings | Assigns emotional resonance to the shape |
 
-**Name design principle:** Names must be unreadable as cultural objects (celebrity baby names, modern vowel-heavy names) — the unreadability lives in the character names the same way it lives in the script. Moon Unit is a zone, not a person. Apple is an outcome, not an identity.
+**Name design principle:** Names are invented concept-words and aspirational nouns — the same energy as celebrity baby naming, but fictional. No real people. The unreadability lives in the names (Braxxxton's three X's, Reign's silent G he has to defend) the same way it lives in the script.
 
 ### 4.4 Scene Script Format (per character)
 
 ```
-[ACTION: PILOT enters. He has a lanyard. Nobody asked him to have a lanyard.]
+[ACTION: REIGN enters. He has a lanyard. Nobody asked him to have a lanyard.]
 
-PILOT (Daniel Enhanced): "Actually, the 2020 SigLA database revised that figure. 
+REIGN (Daniel Enhanced): "Actually, the 2020 SigLA database revised that figure. 
 It's closer to 8,800 signs if you exclude the uncertain attributions."
 
-[ACTION: Narrator does not respond. Beat. Pilot adjusts lanyard.]
+[ACTION: Narrator does not respond. Beat. Reign adjusts lanyard.]
 
 NARRATOR (Ed's Voice): "The figure is 8,885."
 
-[ACTION: Pilot nods slowly. He has added depth.]
+[ACTION: Reign nods slowly. He has added depth.]
 
-PILOT: "Right. I was adding depth."
+REIGN: "Right. I was adding depth."
 ```
 
 ---
