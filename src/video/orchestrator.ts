@@ -17,6 +17,7 @@ import { generateAll }           from "./voice-gen.ts";
 import type { VoiceLine }        from "./script-parser.ts";
 import {
   buildAudioOverBlack,
+  renderVoiceSegment,
   renderTitleCard,
   renderSignDisplay,
   buildSilence,
@@ -102,7 +103,7 @@ const segments: Segment[] = [];
 
 for (const line of lines) {
   const id       = `seg_${String(segments.length).padStart(4, "0")}`;
-  const audioPath = join(AUDIO_DIR, `${id}.aiff`);
+  const audioPath = join(AUDIO_DIR, `${id}.wav`);
   const vidPath   = join(SEG_DIR,   `${id}.mp4`);
 
   if (line.type === "voice") {
@@ -174,7 +175,12 @@ for (const s of segments) {
   console.log(`  ${s.id}  RENDER  ${s.kind}`);
 
   if (s.kind === "voice") {
-    await runFfmpeg(buildAudioOverBlack({ audioPath: s.audioPath, outputPath: s.vidPath, ...dims }));
+    const isNarrator = (s.speaker ?? "NARRATOR").toUpperCase() === "NARRATOR";
+    if (isNarrator) {
+      await runFfmpeg(buildAudioOverBlack({ audioPath: s.audioPath, outputPath: s.vidPath, ...dims }));
+    } else {
+      await renderVoiceSegment({ speaker: s.speaker ?? "NARRATOR", audioPath: s.audioPath, outputPath: s.vidPath, ...dims });
+    }
   } else if (s.kind === "sign") {
     await renderSignDisplay({ sign: s.sign ?? "𐝫", durationSecs: s.durSecs ?? 3, outputPath: s.vidPath, ...dims });
   } else if (s.kind === "title") {

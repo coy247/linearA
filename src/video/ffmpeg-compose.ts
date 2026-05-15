@@ -4,12 +4,14 @@ export const NOTO_LINEAR_A_FONT =
 export const TITLE_FONT =
   "/Volumes/Macintosh NVMe/edgarzaro/Library/Fonts/JetBrainsMonoNerdFont-Regular.ttf";
 
-const BG_COLOR   = "0x1a1008";
-const BG_HEX     = "#1a1008";   // ImageMagick format
-const TEXT_COLOR = "0xf5efe0";
-const TEXT_HEX   = "#f5efe0";
-const SIGN_COLOR = "0x2a6b8a";
-const SIGN_HEX   = "#2a6b8a";
+const BG_COLOR      = "0x1a1008";
+const BG_HEX        = "#1a1008";
+const TEXT_COLOR    = "0xf5efe0";
+const TEXT_HEX      = "#f5efe0";
+const SIGN_COLOR    = "0x2a6b8a";
+const SIGN_HEX      = "#2a6b8a";
+const ACCENT_HEX    = "#c44b2b";   // terracotta — character lower-third bar
+const ACCENT_MUTED  = "#7a2d1a";   // darker terracotta for name sub-label
 
 interface VideoDimensions {
   width: number;
@@ -32,6 +34,88 @@ export function buildAudioOverBlack(opts: AudioOverBlackOpts): string[] {
     "-pix_fmt", "yuv420p",
     opts.outputPath,
   ];
+}
+
+// Character archetype labels — shown in lower-third under the name
+const ARCHETYPES: Record<string, string> = {
+  "NARRATOR":   "",
+  "REIGN":      "THE ACTUALLY",
+  "SOLSTICE":   "THE HERITAGE WARRIOR",
+  "MERIDIAN":   "THE ADJACENT",
+  "BRAXXXTON":  "THE LINKEDIN",
+  "VESSEL":     "THE WELLNESS",
+};
+
+export interface VoiceSegmentOpts extends VideoDimensions {
+  speaker: string;   // character name, e.g. "REIGN" or "NARRATOR"
+  audioPath: string;
+  outputPath: string;
+}
+
+/**
+ * Render a voice segment: background + lower-third name card for non-narrator,
+ * plain background for narrator. Uses magick to bake the frame, then ffmpeg loop.
+ */
+export async function renderVoiceSegment(opts: VoiceSegmentOpts): Promise<void> {
+  const pngPath = opts.outputPath.replace(/\.mp4$/, "_frame.png");
+  const archetype = ARCHETYPES[opts.speaker.toUpperCase()];
+  const isCharacter = opts.speaker.toUpperCase() !== "NARRATOR" && archetype !== undefined;
+
+  const magickArgs = [
+    "-size", `${opts.width}x${opts.height}`,
+    `xc:${BG_HEX}`,
+  ];
+
+  if (isCharacter) {
+    const barH    = Math.round(opts.height * 0.10);   // 10% height bar
+    const barY    = opts.height - barH - Math.round(opts.height * 0.06);
+    const nameSize = Math.round(opts.height * 0.045);
+    const roleSize = Math.round(opts.height * 0.022);
+    const padX    = Math.round(opts.width * 0.04);
+
+    // Terracotta bar
+    magickArgs.push(
+      "-fill", ACCENT_HEX,
+      "-draw", `rectangle 0,${barY} ${opts.width},${barY + barH}`,
+    );
+    // Character name
+    magickArgs.push(
+      "-font", TITLE_FONT,
+      "-pointsize", String(nameSize),
+      "-fill", TEXT_HEX,
+      "-gravity", "None",
+      "-annotate", `+${padX}+${barY + Math.round(barH * 0.38)}`, opts.speaker.toUpperCase(),
+    );
+    // Archetype label
+    if (archetype) {
+      magickArgs.push(
+        "-pointsize", String(roleSize),
+        "-fill", TEXT_HEX,
+        "-annotate", `+${padX}+${barY + Math.round(barH * 0.72)}`, archetype,
+      );
+    }
+  }
+
+  magickArgs.push(pngPath);
+  await runMagick(magickArgs);
+
+  // Get audio duration to set video length
+  const probe = new Deno.Command("ffprobe", {
+    args: ["-v", "error", "-show_entries", "format=duration",
+           "-of", "default=noprint_wrappers=1:nokey=1", opts.audioPath],
+  });
+  const { stdout } = await probe.output();
+  const duration = parseFloat(new TextDecoder().decode(stdout).trim()) || 3;
+
+  await runFfmpeg([
+    "-loop", "1", "-i", pngPath,
+    "-i", opts.audioPath,
+    "-t", String(duration),
+    "-c:v", "libx264", "-c:a", "aac", "-pix_fmt", "yuv420p", "-vf", "fps=30",
+    "-shortest",
+    opts.outputPath,
+  ]);
+  await Deno.remove(pngPath).catch(() => {});
 }
 
 export interface SignDisplayOpts extends VideoDimensions {
@@ -88,10 +172,10 @@ export interface SilenceOpts extends VideoDimensions {
 
 export function buildSilence(opts: SilenceOpts): string[] {
   return [
-    "-f", "lavfi",
-    "-i", `color=c=${BG_COLOR}:size=${opts.width}x${opts.height}:rate=30`,
+    "-f", "lavfi", "-i", `color=c=${BG_COLOR}:size=${opts.width}x${opts.height}:rate=30`,
+    "-f", "lavfi", "-i", "anullsrc=r=22050:cl=mono",
     "-t", String(opts.durationSecs),
-    "-c:v", "libx264",
+    "-c:v", "libx264", "-c:a", "aac",
     "-pix_fmt", "yuv420p",
     opts.outputPath,
   ];
@@ -152,8 +236,9 @@ export async function renderTitleCard(opts: TitleCardOpts): Promise<void> {
   ]);
   await runFfmpeg([
     "-loop", "1", "-i", pngPath,
+    "-f", "lavfi", "-i", "anullsrc=r=22050:cl=mono",
     "-t", String(opts.durationSecs),
-    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-vf", "fps=30",
+    "-c:v", "libx264", "-c:a", "aac", "-pix_fmt", "yuv420p", "-vf", "fps=30",
     opts.outputPath,
   ]);
   await Deno.remove(pngPath).catch(() => {});
@@ -178,9 +263,9 @@ export async function renderSignDisplay(
   ]);
   await runFfmpeg([
     "-loop", "1", "-i", pngPath,
+    "-f", "lavfi", "-i", "anullsrc=r=22050:cl=mono",
     "-t", String(opts.durationSecs),
-    "-c:v", "libx264", "-pix_fmt", "yuv420p", "-vf", "fps=30",
-    "-an",
+    "-c:v", "libx264", "-c:a", "aac", "-pix_fmt", "yuv420p", "-vf", "fps=30",
     opts.outputPath,
   ]);
   await Deno.remove(pngPath).catch(() => {});
