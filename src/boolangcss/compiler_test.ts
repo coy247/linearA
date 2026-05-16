@@ -48,8 +48,6 @@ Deno.test("compiler: ll(0) resolves to 'initial'", () => {
 });
 
 Deno.test("compiler: invalid fsm transition throws", () => {
-  let threw = false;
-  try { compile(`chedy div {\n  daiin transition: fsm(CODA→CODA);\n}`); }
-  catch { threw = true; }
+  const threw = (() => { try { compile(`chedy div {\n  daiin transition: fsm(CODA→CODA);\n}`); return false; } catch { return true; } })();
   assert(threw, "Expected error for invalid FSM transition CODA→CODA");
 });

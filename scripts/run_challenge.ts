@@ -54,6 +54,8 @@ function writePenalty(corpusId: string, reason: string) {
     durationMs:         0,
     beatPrevious:       false,
     solvedThisRun:      false,
+    sasComponents:      { governorContrib: 0, proximityContrib: 0, entropyContrib: 0, governorRatio: 0, canonicalDistance: 1, entropyScore: 0 },
+    solvedGate:         { pass: false, sas: 0, governorRatio: 0, tripped: "sas_threshold" as const, value: 0, required: 0.85 },
   });
 
   Deno.writeTextFileSync("data/scores/ledger.json", JSON.stringify(ledger, null, 2));
@@ -203,6 +205,18 @@ async function main() {
         console.log(`\n  ████  SOLVED: ${script.name} is no longer undeciphered  ████`);
         console.log(`  SAS ${entry.sas.toFixed(4)} >= 0.85 threshold`);
         console.log(`  Solved at: ${entry.runAt}`);
+      } else if (!entry.solvedGate.pass) {
+        const g = entry.solvedGate;
+        const gap = g.tripped === "sas_threshold"
+          ? `  gap to threshold: ${(g.required! - g.value!).toFixed(4)}`
+          : g.tripped === "governor_ratio"
+          ? `  govRatio=${g.value!.toFixed(4)} required>${g.required!.toFixed(2)}`
+          : `  sas=${g.value!.toFixed(4)} required>${g.required!.toFixed(4)}`;
+        console.log(`  TRIAGE: gate tripped on [${g.tripped}]${gap}`);
+        if (entry.sasComponents) {
+          const c = entry.sasComponents;
+          console.log(`  components: gov=${c.governorContrib.toFixed(4)} prox=${c.proximityContrib.toFixed(4)} ent=${c.entropyContrib.toFixed(4)}`);
+        }
       }
 
     } catch (err) {
