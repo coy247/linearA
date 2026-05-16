@@ -150,6 +150,37 @@ export interface SolvedRecord {
   notes:              string;
 }
 
+// ── WHILE TRUE gate ───────────────────────────────────────────────────────────
+// Each check starts live (true). The first component that trips closes the gate
+// with a permanent false + triage record. No re-evaluation needed — the path
+// to false is deterministic and auditable.
+
+export type SASComponent = "governor_ratio" | "canonical_proximity" | "entropy";
+
+export interface SASGate {
+  pass:       boolean;
+  sas:        number;
+  components: {
+    governorContrib:   number;   // governorRatio × 0.50
+    proximityContrib:  number;   // (1 − canonicalDistance) × 0.30
+    entropyContrib:    number;   // min(entropy/3.5, 1) × 0.20
+    governorRatio:     number;
+    canonicalDistance: number;
+    entropyScore:      number;
+  };
+  // Terminal-false triage: which component is dragging the score?
+  weakest?:   { component: SASComponent; contrib: number; gap: number };
+}
+
+export interface SolvedGate {
+  pass:          boolean;
+  sas:           number;
+  governorRatio: number;
+  tripped?:      "sas_threshold" | "governor_ratio" | "no_improvement";
+  value?:        number;
+  required?:     number;
+}
+
 export interface LedgerEntry {
   runId:              string;
   corpusId:           string;
@@ -170,6 +201,8 @@ export interface LedgerEntry {
   durationMs:         number;
   beatPrevious:       boolean;
   solvedThisRun:      boolean;
+  sasComponents:      SASGate["components"];   // WHILE TRUE: component breakdown always present
+  solvedGate:         SolvedGate;              // WHILE TRUE: triage record for pass/fail
 }
 
 export interface ScoreLedger {
@@ -185,6 +218,46 @@ export interface ScoreLedger {
 export function computeSAS(governorRatio: number, canonicalDistance: number, entropy: number): number {
   const entropyScore = Math.min(entropy / 3.5, 1.0);
   return (governorRatio * 0.50) + ((1 - canonicalDistance) * 0.30) + (entropyScore * 0.20);
+}
+
+export function computeSASGate(
+  governorRatio: number,
+  canonicalDistance: number,
+  entropy: number,
+  threshold: number,
+): SASGate {
+  const entropyScore       = Math.min(entropy / 3.5, 1.0);
+  const governorContrib    = governorRatio * 0.50;
+  const proximityContrib   = (1 - canonicalDistance) * 0.30;
+  const entropyContrib     = entropyScore * 0.20;
+  const sas                = governorContrib + proximityContrib + entropyContrib;
+
+  const components = {
+    governorContrib, proximityContrib, entropyContrib,
+    governorRatio, canonicalDistance, entropyScore,
+  };
+
+  // WHILE TRUE: gate is live until first trip
+  const pass = sas >= threshold;
+
+  // Terminal-false triage: surface the weakest component
+  const ranked: { component: SASComponent; contrib: number; max: number }[] = [
+    { component: "governor_ratio",      contrib: governorContrib,  max: 0.50 },
+    { component: "canonical_proximity", contrib: proximityContrib, max: 0.30 },
+    { component: "entropy",             contrib: entropyContrib,   max: 0.20 },
+  ];
+  const weakest = ranked.reduce((a, b) => (a.contrib / a.max) <= (b.contrib / b.max) ? a : b);
+
+  return {
+    pass,
+    sas: parseFloat(sas.toFixed(6)),
+    components,
+    weakest: pass ? undefined : {
+      component: weakest.component,
+      contrib:   parseFloat(weakest.contrib.toFixed(6)),
+      gap:       parseFloat((weakest.max - weakest.contrib).toFixed(6)),
+    },
+  };
 }
 
 // ── VMC output builder ────────────────────────────────────────────────────────
@@ -287,17 +360,29 @@ export async function runHermesDecipher(options: {
     const algoGroups = adaptiveMergeGroups(rawText, 10);
     if (verbose) console.log(`\n[hermes_decipher] Algorithmic merge: ${algoGroups.length} groups (bypassing model for S### corpus)`);
 
-    const vector = analyzeCorpus(algoGroups, id, meta.name, meta.era);
-    const sas    = computeSAS(vector.governorRatio, vector.canonicalDistance, vector.transitionEntropy);
+    const vector   = analyzeCorpus(algoGroups, id, meta.name, meta.era);
+    const sasGate  = computeSASGate(vector.governorRatio, vector.canonicalDistance, vector.transitionEntropy, ledger._booLangThreshold);
+    const sas      = sasGate.sas;
 
-    if (!force && previousSas !== null && sas <= previousSas) {
+    // WHILE TRUE: improvement guard — gate trips on no-improvement, carries values for triage
+    const improveGate: SolvedGate = (!force && previousSas !== null && sas <= previousSas)
+      ? { pass: false, sas, governorRatio: vector.governorRatio, tripped: "no_improvement", value: sas, required: previousSas }
+      : { pass: true,  sas, governorRatio: vector.governorRatio };
+    if (!improveGate.pass) {
       throw new Error(
-        `Score did not improve: SAS=${sas.toFixed(4)} <= previous=${previousSas.toFixed(4)}. ` +
+        `Score did not improve: SAS=${sas.toFixed(4)} <= previous=${previousSas!.toFixed(4)}. ` +
         `Run with --force to override (debug only — this violates the challenge rules).`
       );
     }
 
-    const isSolved = sas >= ledger._booLangThreshold && vector.governorRatio > 0.65;
+    // WHILE TRUE: solved gate — each component is a latch; false carries triage
+    const govOk    = vector.governorRatio > 0.65;
+    const solvedGate: SolvedGate = !sasGate.pass
+      ? { pass: false, sas, governorRatio: vector.governorRatio, tripped: "sas_threshold", value: sas, required: ledger._booLangThreshold }
+      : !govOk
+      ? { pass: false, sas, governorRatio: vector.governorRatio, tripped: "governor_ratio", value: vector.governorRatio, required: 0.65 }
+      : { pass: true,  sas, governorRatio: vector.governorRatio };
+
     const alreadySolved = ledger.solved.some(s => s.corpusId === id);
     const vmc = buildVMC(meta.name, id, vector.governorRatio, vector.bij6Slot, vector.bij6Hex,
       vector.topOnsetSigns, vector.topBodySigns, vector.topCodaSigns);
@@ -307,7 +392,7 @@ export async function runHermesDecipher(options: {
       corpusId:           id,
       runAt:              new Date().toISOString(),
       model:              "algorithmic-adaptive-merge",
-      sas:                parseFloat(sas.toFixed(6)),
+      sas:                sas,
       previousSas:        previousSas !== null ? parseFloat(previousSas.toFixed(6)) : null,
       delta:              previousSas !== null ? parseFloat((sas - previousSas).toFixed(6)) : null,
       governorRatio:      vector.governorRatio,
@@ -321,11 +406,13 @@ export async function runHermesDecipher(options: {
       tokensPerSecond:    0,
       durationMs:         Date.now() - t0algo,
       beatPrevious:       previousSas === null || sas > previousSas,
-      solvedThisRun:      isSolved && !alreadySolved,
+      solvedThisRun:      solvedGate.pass && !alreadySolved,
+      sasComponents:      sasGate.components,
+      solvedGate,
     };
 
     ledger.entries.push(entry);
-    if (isSolved && !alreadySolved) {
+    if (solvedGate.pass && !alreadySolved) {
       ledger.solved.push({
         corpusId:          id,
         scriptName:        meta.name,
@@ -399,18 +486,29 @@ export async function runHermesDecipher(options: {
   }
 
   // FSM analysis
-  const vector = analyzeCorpus(hermesResult.signGroups, id, meta.name, meta.era);
-  const sas    = computeSAS(vector.governorRatio, vector.canonicalDistance, vector.transitionEntropy);
+  const vector  = analyzeCorpus(hermesResult.signGroups, id, meta.name, meta.era);
+  const sasGate = computeSASGate(vector.governorRatio, vector.canonicalDistance, vector.transitionEntropy, ledger._booLangThreshold);
+  const sas     = sasGate.sas;
 
-  // Score guard
-  if (!force && previousSas !== null && sas <= previousSas) {
+  // WHILE TRUE: improvement guard — gate carries values so caller can triage without re-querying
+  const improveGate: SolvedGate = (!force && previousSas !== null && sas <= previousSas)
+    ? { pass: false, sas, governorRatio: vector.governorRatio, tripped: "no_improvement", value: sas, required: previousSas }
+    : { pass: true,  sas, governorRatio: vector.governorRatio };
+  if (!improveGate.pass) {
     throw new Error(
-      `Score did not improve: SAS=${sas.toFixed(4)} <= previous=${previousSas.toFixed(4)}. ` +
+      `Score did not improve: SAS=${sas.toFixed(4)} <= previous=${previousSas!.toFixed(4)}. ` +
       `Run with --force to override (debug only — this violates the challenge rules).`
     );
   }
 
-  const isSolved = sas >= ledger._booLangThreshold && vector.governorRatio > 0.65;
+  // WHILE TRUE: solved gate — first trip closes; triage tells you which component to target
+  const govOk     = vector.governorRatio > 0.65;
+  const solvedGate: SolvedGate = !sasGate.pass
+    ? { pass: false, sas, governorRatio: vector.governorRatio, tripped: "sas_threshold", value: sas, required: ledger._booLangThreshold }
+    : !govOk
+    ? { pass: false, sas, governorRatio: vector.governorRatio, tripped: "governor_ratio", value: vector.governorRatio, required: 0.65 }
+    : { pass: true,  sas, governorRatio: vector.governorRatio };
+
   const alreadySolved = ledger.solved.some(s => s.corpusId === id);
 
   // Build VMC
@@ -419,13 +517,13 @@ export async function runHermesDecipher(options: {
     vector.topOnsetSigns, vector.topBodySigns, vector.topCodaSigns,
   );
 
-  // Build entry
+  // Build entry — WHILE TRUE: sasComponents and solvedGate always present for audit
   const entry: LedgerEntry = {
     runId:              `${id}_${Date.now()}`,
     corpusId:           id,
     runAt:              new Date().toISOString(),
     model,
-    sas:                parseFloat(sas.toFixed(6)),
+    sas:                sas,
     previousSas:        previousSas !== null ? parseFloat(previousSas.toFixed(6)) : null,
     delta:              previousSas !== null ? parseFloat((sas - previousSas).toFixed(6)) : null,
     governorRatio:      vector.governorRatio,
@@ -439,13 +537,15 @@ export async function runHermesDecipher(options: {
     tokensPerSecond:    tps,
     durationMs:         hermesResult.durationMs,
     beatPrevious:       previousSas === null || sas > previousSas,
-    solvedThisRun:      isSolved && !alreadySolved,
+    solvedThisRun:      solvedGate.pass && !alreadySolved,
+    sasComponents:      sasGate.components,
+    solvedGate,
   };
 
   // Update ledger
   ledger.entries.push(entry);
 
-  if (isSolved && !alreadySolved) {
+  if (solvedGate.pass && !alreadySolved) {
     ledger.solved.push({
       corpusId:          id,
       scriptName:        meta.name,
