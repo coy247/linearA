@@ -2,41 +2,33 @@
   "corpusId": "rongorongo",
   "scriptName": "Rongorongo",
   "era": "1200–1877 CE",
-  "totalTokens": 18032,
-  "uniqueSigns": 120,
-  "avgGroupLength": 4.0071111111111115,
-  "onsetCount": 33,
-  "bodyCount": 54,
-  "codaCount": 16,
-  "mixedCount": 17,
-  "validTransitions": 10507,
-  "totalTransitions": 13532,
-  "governorRatio": 0.7764558084540348,
-  "bij6Slot": 5,
-  "bij6Hex": "0xCC",
-  "canonicalDistance": 0.14188273373771831,
-  "transitionEntropy": 3.146863581760601,
-  "dominantPath": "BODY→BODY → BODY→MIXED → MIXED→BODY",
+  "totalTokens": 14,
+  "uniqueSigns": 14,
+  "avgGroupLength": 1.1666666666666667,
+  "onsetCount": 12,
+  "bodyCount": 1,
+  "codaCount": 1,
+  "mixedCount": 0,
+  "validTransitions": 1,
+  "totalTransitions": 2,
+  "governorRatio": 0.5,
+  "bij6Slot": 3,
+  "bij6Hex": "0x66",
+  "canonicalDistance": 0.41833854219175315,
+  "transitionEntropy": 1,
+  "dominantPath": "ONSET→BODY → BODY→CODA",
   "topOnsetSigns": [
-    "S074",
-    "S090",
-    "S039",
-    "S025",
-    "S082"
+    "```",
+    "Okay, I've analyzed the provided text",
+    "Here's a breakdown of what I observed:",
+    "*   **Variety of Lengths:** The strings vary significantly in length, from single characters to longer phrases",
+    "*   **No Obvious Pattern:** There isn't a discernible pattern in terms of content, order, or encoding"
   ],
   "topBodySigns": [
-    "S096",
-    "S064",
-    "S029",
-    "S075",
-    "S105"
+    "It appears to be a collection of strings, likely representing data or text snippets"
   ],
   "topCodaSigns": [
-    "S052",
-    "S048",
-    "S116",
-    "S056",
-    "S058"
+    "There isn't a clear, overarching narrative or structure"
   ],
-  "generatedAt": "2026-05-08T17:31:38.409Z"
+  "generatedAt": "2026-05-08T18:21:46.568Z"
 }
