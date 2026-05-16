@@ -3,6 +3,8 @@
 
 :root {
   --bl-session-enabled: 1;
+  --bl-session-restore-ticks: 1;
+  --bl-session-throttle-ticks: 3;
   --bl-session-restore-delay: calc(1 * var(--booLang-base-tick-ms, 100) * 1ms);
   --bl-session-throttle: calc(3 * var(--booLang-base-tick-ms, 100) * 1ms);
 }

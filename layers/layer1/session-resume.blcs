@@ -18,13 +18,21 @@
 //                                  batched to perception threshold)
 //
 // JS CONTRACT (dashboard.ts reads these on DOMContentLoaded):
-//   const enabled = getPropertyValue('--bl-session-enabled')  → 1|0
-//   const delay   = getPropertyValue('--bl-session-restore-delay') → resolved ms string
-//   const throttle = getPropertyValue('--bl-session-throttle')     → resolved ms string
+//   const enabled  = getPropertyValue('--bl-session-enabled')        → 1|0
+//   const restoreN = getPropertyValue('--bl-session-restore-ticks')  → integer N
+//   const throttleN = getPropertyValue('--bl-session-throttle-ticks') → integer N
+//   delay_ms  = baseTick * restoreN   (equivalent to tick(restoreN) at runtime)
+//   throttle_ms = baseTick * throttleN
 //   Key used: 'booLang_session_scroll'
+//
+//   --bl-session-restore-delay and --bl-session-throttle are derived CSS time
+//   vars for stylesheet consumers. JS reads the integer ticks directly so the
+//   multipliers are not duplicated in code.
 
 chedy :root {
   daiin --bl-session-enabled: 1;
+  daiin --bl-session-restore-ticks: 1;
+  daiin --bl-session-throttle-ticks: 3;
   daiin --bl-session-restore-delay: tick(1);
   daiin --bl-session-throttle: tick(3);
 }

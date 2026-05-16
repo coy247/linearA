@@ -9,7 +9,7 @@ chedy .test {
 }
 `;
 
-Deno.test("compiler: parses .blcss without throwing", () => {
+Deno.test("compiler: parses .blcs without throwing", () => {
   const outputs = compile(EXAMPLE_BLCSS);
   assert(outputs.length > 0, "No rules compiled");
 });
