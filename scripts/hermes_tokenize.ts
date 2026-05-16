@@ -134,8 +134,15 @@ function parseResponse(raw: string, delimiter = "."): { signGroups: string[][], 
       continue;
     }
     if (!trimmed || trimmed.startsWith("#") || trimmed.startsWith(";") || trimmed.startsWith("`") || trimmed.startsWith("===")) continue;
-    const signs = trimmed.split(delimiter).map(s => s.trim()).filter(s => s.length > 0 && !s.startsWith("`"));
-    if (signs.length > 0) groups.push(signs);
+    // Column collapse: models occasionally output two sign groups per line in a
+    // two-column layout separated by 2+ spaces (e.g. "S1.S2  S3.S4"). Split
+    // those into separate groups before sign tokenization, or a space inside a
+    // split token (e.g. "S2  S3") corrupts both group boundaries.
+    const cols = trimmed.split(/\s{2,}/).filter(c => c.trim().length > 0);
+    for (const col of cols) {
+      const signs = col.trim().split(delimiter).map(s => s.trim()).filter(s => s.length > 0 && !s.startsWith("`") && !/\s/.test(s));
+      if (signs.length > 0) groups.push(signs);
+    }
   }
 
   return { signGroups: groups, confidence: Math.min(1, Math.max(0, confidence)), reasoning };
