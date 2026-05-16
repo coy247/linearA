@@ -20,7 +20,7 @@ are valid Linear A FSM state transitions.
 
 ## hello world
 
-**Layer 1 — booLang source** (`.blcss` — EVA opcodes declare intent):
+**Layer 1 — booLang source** (`.blcs` — EVA opcodes declare intent):
 
 ```
 chedy .world {
@@ -161,7 +161,7 @@ Invalid transitions (e.g. `fsm(CODA→CODA)`) throw at compile time.
 ## pipeline
 
 ```
-.blcss          booLang source — EVA opcodes + bij6/ll/pg/fsm values
+.blcs          booLang source — EVA opcodes + bij6/ll/pg/fsm values
   ↓  parser
 BlcssRule[]     parsed rules with resolved CSS values
   ↓  linear_a_ir

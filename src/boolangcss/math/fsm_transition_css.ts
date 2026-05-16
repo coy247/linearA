@@ -1,7 +1,7 @@
 /**
  * fsm_transition_css.ts — CSS transition property constrained to valid Linear A FSM transitions.
  *
- * "transition: fsm(ONSET→BODY)" in .blcss declares a transition that must be
+ * "transition: fsm(ONSET→BODY)" in .blcs declares a transition that must be
  * one of the 8 valid Linear A state transitions.
  *
  * Mapping: FSM transition → CSS easing + duration pair

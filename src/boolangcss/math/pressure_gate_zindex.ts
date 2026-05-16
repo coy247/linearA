@@ -12,7 +12,7 @@
  *   -1 ≤ boundary ≤ 1 → tier 1, z-index: 100  (mid)
  *   boundary < -1 → tier 0, z-index: 0   (collapsed — low specificity)
  *
- * "pg(n)" in .blcss declares intent. Compiler verifies declared tier matches
+ * "pg(n)" in .blcs declares intent. Compiler verifies declared tier matches
  * computed tier from the containing rule's selector structure.
  */
 import { evaluatePressure } from "../../../../booLang-hardening/pressure_gate.ts";

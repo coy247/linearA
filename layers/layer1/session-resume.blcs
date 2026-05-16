@@ -1,0 +1,38 @@
+// session-resume.blcs
+// Dashboard session resume — scroll position persistence via localStorage
+// Authority:      behavior_vars | affects_runtime: true (JS reads vars)
+// Spec:           phase-governor emits --booLang-base-tick-ms for tick() resolution
+// Pipeline:       Layer1 (.blcs) → Layer2 (.linearA) → Layer3 (.vmc) → Layer4 (.css)
+// Output:         layers/layer4/session-resume.css
+//
+// DESIGN:
+//   CSS vars own the policy; JS shim reads them and does the work.
+//   This makes the rules content-addressable and BLID-verifiable — the spec
+//   lives in the BLID of this file, not in a hardcoded JS string.
+//
+//   --bl-session-enabled:          1|0 master toggle
+//   --bl-session-restore-delay:    tick(1) = 100ms, waits for layout before
+//                                  restoring scroll (avoids fighting initial render)
+//   --bl-session-throttle:         tick(3) = 300ms, localStorage write debounce
+//                                  (same cadence as ONSET→BODY; expensive writes
+//                                  batched to perception threshold)
+//
+// JS CONTRACT (dashboard.ts reads these on DOMContentLoaded):
+//   const enabled = getPropertyValue('--bl-session-enabled')  → 1|0
+//   const delay   = getPropertyValue('--bl-session-restore-delay') → resolved ms string
+//   const throttle = getPropertyValue('--bl-session-throttle')     → resolved ms string
+//   Key used: 'booLang_session_scroll'
+
+chedy :root {
+  daiin --bl-session-enabled: 1;
+  daiin --bl-session-restore-delay: tick(1);
+  daiin --bl-session-throttle: tick(3);
+}
+
+// Smooth scroll on .main — applies unconditionally; the restore lands clean.
+// Separate from --bl-session-enabled because scroll-behavior is visual polish,
+// not a session policy var.
+
+chedy .main {
+  daiin scroll-behavior: smooth;
+}

@@ -1,11 +1,11 @@
 #!/usr/bin/env -S deno run --allow-read --allow-write
 /**
  * compiler.ts — booLangCSS full compiler pipeline.
- * .blcss → Linear A IR (.linearA) → Voynich Machine Code (.vmc) → CSS (.css)
+ * .blcs → Linear A IR (.linearA) → Voynich Machine Code (.vmc) → CSS (.css)
  *
  * Usage:
  *   deno task build:boolangcss
- *   deno run --allow-read --allow-write src/boolangcss/compiler.ts [input.blcss]
+ *   deno run --allow-read --allow-write src/boolangcss/compiler.ts [input.blcs]
  */
 import { parseBlcss } from "./parser.ts";
 import { emitTokens, formatLinearAIR, computeFsmScore } from "./linear_a_ir.ts";
@@ -41,7 +41,7 @@ export function compile(source: string, signMap = loadSignMap()): CompilerOutput
 }
 
 async function main() {
-  const inputArg = Deno.args[0] ?? `${REPO_ROOT}layers/layer1/example.blcss`;
+  const inputArg = Deno.args[0] ?? `${REPO_ROOT}layers/layer1/example.blcs`;
   const source   = await Deno.readTextFile(inputArg);
   const signMap  = loadSignMap();
   const outputs  = compile(source, signMap);
@@ -67,7 +67,7 @@ async function main() {
 
   // When input is in layers/layer1/, write each artifact to its designated layer directory.
   // Otherwise fall back to writing alongside the input file.
-  const fileName = inputArg.replace(/^.*\//, "").replace(/\.blcss$/, "");
+  const fileName = inputArg.replace(/^.*\//, "").replace(/\.blcs$/, "");
   const layer1Match = inputArg.match(/^((?:.*\/)?layers\/)layer1\//);
 
   let linearAPath: string, vmcPath: string, cssPath: string;
@@ -77,7 +77,7 @@ async function main() {
     vmcPath     = `${layersRoot}layer3/${fileName}.vmc`;
     cssPath     = `${layersRoot}layer4/${fileName}.css`;
   } else {
-    const base  = inputArg.replace(/\.blcss$/, "");
+    const base  = inputArg.replace(/\.blcs$/, "");
     linearAPath = `${base}.linearA`;
     vmcPath     = `${base}.vmc`;
     cssPath     = `${base}.css`;

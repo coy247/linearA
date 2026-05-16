@@ -1,12 +1,12 @@
-/** A single CSS declaration parsed from .blcss */
+/** A single CSS declaration parsed from .blcs */
 export interface CSSDecl {
   property: string;          // e.g. "color", "font-size", "z-index"
   rawValue: string;          // e.g. "bij6(r:4 g:3 b:5)", "ll(2)", "pg(1)"
-  valueType: "bij6" | "ll" | "pg" | "fsm" | "raw";
+  valueType: "bij6" | "ll" | "pg" | "fsm" | "tick" | "brick" | "raw";
   resolvedCSS: string;       // e.g. "#ab1234", "2em", "auto"
 }
 
-/** A CSS rule (.blcss) */
+/** A CSS rule (.blcs) */
 export interface BlcssRule {
   selector: string;
   decls: CSSDecl[];
@@ -29,7 +29,7 @@ export interface VMCInstruction {
   comment: string;            // e.g. "color declaration"
 }
 
-/** Complete compiler output for one .blcss rule */
+/** Complete compiler output for one .blcs rule */
 export interface CompilerOutput {
   rule:        BlcssRule;
   linearA:     LinearAToken[];

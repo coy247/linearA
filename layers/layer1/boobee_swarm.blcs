@@ -1,0 +1,180 @@
+// boobee_swarm.blcs
+// booBee swarm — cosmetic projection layer
+// Authority:      cosmetic_only | affects_runtime: false
+// Spec:           spec/booBees.yaml (booLang-hardening)
+// Hive model:     spec/boobee_hive_model.boo (ISO PhaseState 0)
+// Pipeline:       Layer1 (.blcs) → Layer2 (.linearA) → Layer3 (.vmc) → Layer4 (.css)
+// Output:         layers/layer4/boobee_swarm.css
+//
+// COEXISTENCE:
+//   Lives alongside chroma-ir.css, chroma-lock.css, reconcilement-rules.css,
+//   style.css without conflict. All vars use --boobee-* prefix exclusively.
+//   Z-layer is binary (0|1) per spec — independent of the pg() tier system
+//   (0/100/200). booBee z-index is a local cosmetic constraint, not a
+//   page-level stacking tier. No selector, var, or z-index conflicts with
+//   --chroma-*, --gladys-*, or finance layer vars.
+//
+// DYNAMIC INJECTION (NOT in this source):
+//   The :root force-model block is prepended by sync_boolang.py at sync time
+//   from .obsidian/graph.json — values change with Obsidian graph layout:
+//     --boobee-center-force, --boobee-repel-force
+//     --boobee-link-force, --boobee-link-distance
+//     --boobee-spread, --boobee-cohesion, --boobee-containment
+//
+// HIVE EMIT STUBS:
+//   Defaults to 0. Runtime sets after evaluating boobee_hive_model.boo.
+//
+// COLOR NOTE:
+//   Buoyant uses bij6(r:3 g:5 b:6) = #66ccff — 3-unit G approximation of
+//   #66CFFF, visually identical. Remaining phases kept as raw hex to preserve
+//   deliberate visual identity. Future pass: full Bij6 palette if revisited.
+
+// ── Phase palette — Z4, orthogonal to magnitude ──────────────────────────────
+
+chedy :root {
+  daiin --boobee-phase-0-color: #FFE566;
+  daiin --boobee-phase-0-label: "Perky";
+  daiin --boobee-phase-1-color: bij6(r:3 g:5 b:6);
+  daiin --boobee-phase-1-label: "Buoyant";
+  daiin --boobee-phase-2-color: #FF944D;
+  daiin --boobee-phase-2-label: "Gravity_Kissed";
+  daiin --boobee-phase-3-color: #A78BFA;
+  daiin --boobee-phase-3-label: "Southbound";
+  daiin --boobee-signed-zero-color: #FF3B3B;
+  daiin --boobee-signed-zero-label: "Gravity_Kissed_Red_Balloon";
+}
+
+// ── Hive emit stubs — runtime-populated by boobee_hive_model.boo evaluate ───
+
+chedy :root {
+  daiin --boobee-hive-size: 0;
+  daiin --boobee-festival-count: 0;
+  daiin --boobee-red-balloon-count: 0;
+  daiin --boobee-festival-active: 0;
+  daiin --boobee-red-balloon-active: 0;
+}
+
+// ── Obsidian graph node phase projection ─────────────────────────────────────
+// Nodes tagged data-boobee-phase="0|1|2|3" receive Z4 phase colour.
+// z_layer binary — no z-index escalation permitted (spec/booBees.yaml §2).
+
+chedy .graph-view.color-fill[data-boobee-phase="0"] {
+  daiin color: var(--boobee-phase-0-color);
+}
+
+chedy .graph-view.color-fill[data-boobee-phase="1"] {
+  daiin color: var(--boobee-phase-1-color);
+}
+
+chedy .graph-view.color-fill[data-boobee-phase="2"] {
+  daiin color: var(--boobee-phase-2-color);
+}
+
+chedy .graph-view.color-fill[data-boobee-phase="3"] {
+  daiin color: var(--boobee-phase-3-color);
+}
+
+// Signed-zero override: magnitude=0 AND phase=2 → Gravity_Kissed_Red_Balloon
+
+chedy .graph-view.color-fill[data-boobee-phase="2"][data-boobee-magnitude="0"] {
+  daiin color: var(--boobee-signed-zero-color);
+}
+
+// ── Hive containment ring ─────────────────────────────────────────────────────
+// Opacity scales with --boobee-containment (centerForce coefficient).
+// z-index: 1 — binary per spec/booBees.yaml §2 z_layer model.
+// NOT using pg() tier system: pg() is page-level stacking (0/100/200);
+// booBee z-layer is a local binary cosmetic constraint (0|1 only).
+
+chedy .boobee-hive {
+  daiin border: 1px solid rgba(255, 229, 102, calc(var(--boobee-containment) * 0.8));
+  daiin z-index: 1;
+  daiin position: relative;
+}
+
+// ── booBee node cosmetics ─────────────────────────────────────────────────────
+// tick(2) = calc(2 * var(--booLang-base-tick-ms, 100) * 1ms) = 200ms at base cadence.
+// Timing responds to system tempo via --booLang-base-tick-ms CSS var.
+
+chedy .boobee-node {
+  daiin opacity: calc(0.4 + var(--boobee-cohesion) * 0.6);
+  daiin transform: scale(var(--boobee-spread));
+  daiin transition: opacity tick(2) ease, transform tick(2) ease;
+}
+
+// ── booBee link cosmetics ─────────────────────────────────────────────────────
+
+chedy .boobee-link {
+  daiin opacity: var(--boobee-cohesion);
+  daiin stroke-width: calc(var(--boobee-link-force) * 1.5px);
+}
+
+// ── Phase-specific node tints ─────────────────────────────────────────────────
+
+chedy .boobee-node[data-phase="0"] {
+  daiin background: var(--boobee-phase-0-color);
+}
+
+chedy .boobee-node[data-phase="1"] {
+  daiin background: var(--boobee-phase-1-color);
+}
+
+chedy .boobee-node[data-phase="2"] {
+  daiin background: var(--boobee-phase-2-color);
+}
+
+chedy .boobee-node[data-phase="3"] {
+  daiin background: var(--boobee-phase-3-color);
+}
+
+// Signed-zero: collapsed magnitude at Gravity_Kissed phase — half-size transform
+
+chedy .boobee-node[data-phase="2"][data-magnitude="0"] {
+  daiin background: var(--boobee-signed-zero-color);
+  daiin transform: scale(calc(var(--boobee-spread) * 0.5));
+}
+
+// ── Phase engagement — system-driven rotation ─────────────────────────────────
+// --booLang-system-phase set by phase-governor (0-3) via /api/phase-state.
+// Transition to each phase state uses tick(3) = ONSET→BODY cadence (300ms base).
+// The system is polarized toward Phase 1 (Buoyant) — the validated dominant.
+
+chedy .boobee-phase-engaged {
+  daiin transition: background tick(3) ease, outline-color tick(3) ease, opacity tick(3) ease;
+}
+
+// ── HiveFestival condition ────────────────────────────────────────────────────
+// All 4 Z4 phases present in a region → festival border glow.
+// Activated when runtime sets --boobee-festival-active: 1.
+
+chedy .boobee-hive[data-festival="true"], .boobee-hive[data-boobee-festival-active="1"] {
+  daiin border-color: rgba(255, 229, 102, 0.9);
+  daiin box-shadow: 0 0 calc(var(--boobee-link-distance) * 0.04px) rgba(255, 229, 102, calc(var(--boobee-containment) * 0.6));
+}
+
+// Festival pip — one per Z4 phase in festival hive
+
+chedy .boobee-hive[data-festival="true"] .boobee-phase-pip[data-phase="0"] {
+  daiin background: var(--boobee-phase-0-color);
+}
+
+chedy .boobee-hive[data-festival="true"] .boobee-phase-pip[data-phase="1"] {
+  daiin background: var(--boobee-phase-1-color);
+}
+
+chedy .boobee-hive[data-festival="true"] .boobee-phase-pip[data-phase="2"] {
+  daiin background: var(--boobee-phase-2-color);
+}
+
+chedy .boobee-hive[data-festival="true"] .boobee-phase-pip[data-phase="3"] {
+  daiin background: var(--boobee-phase-3-color);
+}
+
+// ── RedBalloonResonance condition ─────────────────────────────────────────────
+// 3+ NegativeZero bees (magnitude=0, phase=2) in a cluster → red balloon glow.
+// z_layer stays binary — only border/shadow, no stacking escalation.
+
+chedy .boobee-hive[data-red-balloon="true"], .boobee-hive[data-boobee-red-balloon-active="1"] {
+  daiin border-color: var(--boobee-signed-zero-color);
+  daiin box-shadow: 0 0 calc(var(--boobee-link-distance) * 0.06px) rgba(255, 59, 59, calc(var(--boobee-containment) * 0.5));
+}
