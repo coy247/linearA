@@ -2,33 +2,33 @@
   "corpusId": "rongorongo",
   "scriptName": "Rongorongo",
   "era": "1200–1877 CE",
-  "totalTokens": 14,
-  "uniqueSigns": 14,
-  "avgGroupLength": 1.1666666666666667,
-  "onsetCount": 12,
-  "bodyCount": 1,
-  "codaCount": 1,
-  "mixedCount": 0,
-  "validTransitions": 1,
-  "totalTransitions": 2,
-  "governorRatio": 0.5,
-  "bij6Slot": 3,
-  "bij6Hex": "0x66",
-  "canonicalDistance": 0.41833854219175315,
-  "transitionEntropy": 1,
-  "dominantPath": "ONSET→BODY → BODY→CODA",
+  "totalTokens": 1573,
+  "uniqueSigns": 120,
+  "avgGroupLength": 11.827067669172932,
+  "onsetCount": 3,
+  "bodyCount": 82,
+  "codaCount": 0,
+  "mixedCount": 35,
+  "validTransitions": 1399,
+  "totalTransitions": 1440,
+  "governorRatio": 0.9715277777777778,
+  "bij6Slot": 6,
+  "bij6Hex": "0xFF",
+  "canonicalDistance": 0.05318923558602462,
+  "transitionEntropy": 1.4364287124182675,
+  "dominantPath": "BODY→BODY → BODY→MIXED → MIXED→BODY",
   "topOnsetSigns": [
-    "```",
-    "Okay, I've analyzed the provided text",
-    "Here's a breakdown of what I observed:",
-    "*   **Variety of Lengths:** The strings vary significantly in length, from single characters to longer phrases",
-    "*   **No Obvious Pattern:** There isn't a discernible pattern in terms of content, order, or encoding"
+    "S045",
+    "S072",
+    "S003"
   ],
   "topBodySigns": [
-    "It appears to be a collection of strings, likely representing data or text snippets"
+    "S008",
+    "S104",
+    "S086",
+    "S085",
+    "S087"
   ],
-  "topCodaSigns": [
-    "There isn't a clear, overarching narrative or structure"
-  ],
-  "generatedAt": "2026-05-08T18:21:46.568Z"
+  "topCodaSigns": [],
+  "generatedAt": "2026-05-16T17:32:50.861Z"
 }

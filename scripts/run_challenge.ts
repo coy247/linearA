@@ -135,9 +135,20 @@ async function main() {
 
   const results: RunResult[] = [];
 
+  const alreadySolved = new Set(ledger.solved.map(s => s.corpusId));
+
   for (const script of queue) {
     const corpusFile = `corpus/${script.id}/${script.id}_flat.txt`;
     const baseline   = baselineMap.get(script.id) ?? 0;
+
+    // Skip scripts that are already solved — re-running risks a score-guard penalty
+    if (alreadySolved.has(script.id)) {
+      console.log(`\n${"═".repeat(60)}`);
+      console.log(`  [${results.length + 1}/${queue.length}] ${script.name}  (already solved — skipping)`);
+      const solvedEntry = ledger.solved.find(s => s.corpusId === script.id)!;
+      results.push({ id: script.id, name: script.name, sas: solvedEntry.sas, baseline, delta: solvedEntry.sas - baseline, solved: true, tps: solvedEntry.tokensPerSecond, ms: 0, error: null });
+      continue;
+    }
 
     console.log(`\n${"═".repeat(60)}`);
     console.log(`  [${results.length + 1}/${queue.length}] ${script.name}`);
@@ -152,6 +163,13 @@ async function main() {
       writePenalty(script.id, msg);
       results.push({ id: script.id, name: script.name, sas: null, baseline, delta: null, solved: false, tps: 0, ms: 0, error: msg });
       continue;
+    }
+
+    // Cooldown between runs — lets Ollama unload the previous context
+    // and prevents successive OOM crashes on Metal/MPS.
+    if (results.length > 0) {
+      console.log(`  Cooldown 30s (Ollama context unload)...`);
+      await new Promise(r => setTimeout(r, 30_000));
     }
 
     const corpusText = Deno.readTextFileSync(corpusFile);
