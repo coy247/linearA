@@ -48,6 +48,15 @@ cleanup() {
     kill "$ORPHEUS_PID" 2>/dev/null || true
     wait "$ORPHEUS_PID" 2>/dev/null || true
   fi
+  # Restore xmrig if polarity_rebalance suspended it
+  if [ "${XMR_SUSPENDED:-0}" -eq 1 ]; then
+    local xmr_plist="$HOME/Library/LaunchAgents/com.booLang.xmr-supervisor.plist"
+    log "Reloading com.booLang.xmr-supervisor (restoring miner after render)"
+    launchctl load "$xmr_plist" 2>/dev/null || true
+  elif [ "${XMR_SUSPENDED:-0}" -eq 2 ]; then
+    log "Sending SIGCONT to xmrig (resuming from SIGSTOP)"
+    pkill -CONT -x xmrig 2>/dev/null || true
+  fi
   if [ "$exit_code" -eq 0 ]; then
     log "Render succeeded — removing crontab entry"
     crontab -l 2>/dev/null | grep -v "render_ep01_scheduled" | crontab - 2>/dev/null || true
@@ -127,6 +136,28 @@ preflight() {
     DISK_CLASS="threshold_breach"
   fi
 
+  # ── XMR miner (xmrig) ────────────────────────────────────────────────────
+  # xmrig is a KeepAlive LaunchAgent (com.booLang.xmr-supervisor).
+  # At 105% CPU + 2.1GB RAM it is a hard antinode — must be suspended, not
+  # just noted. Polarity rebalance suspends the supervisor via launchctl so
+  # xmrig does not restart mid-render.
+  local xmrig_pid xmrig_cpu xmrig_mem_mb
+  xmrig_pid=$(pgrep -x xmrig 2>/dev/null | head -1 || true)
+  XMRIG_RUNNING=0
+  if [ -n "$xmrig_pid" ]; then
+    XMRIG_RUNNING=1
+    xmrig_cpu=$(ps -p "$xmrig_pid" -o pcpu= 2>/dev/null | tr -d ' ' | cut -d. -f1 || echo 0)
+    xmrig_mem_mb=$(ps -p "$xmrig_pid" -o rss= 2>/dev/null | awk '{printf "%d", $1/1024}' || echo 0)
+    max=$((max + 3))
+    log "║  xmrig: running (${xmrig_cpu}% CPU, ${xmrig_mem_mb}MB) ⚠    ║  -1  ║  +1  ║  antinode [SUSPEND]   ║"
+    XMRIG_CLASS="antinode"
+  else
+    max=$((max + 3))
+    score=$((score + 3))
+    log "║  xmrig: not running                     ║  +1  ║  -1  ║  positive_node        ║"
+    XMRIG_CLASS="positive_node"
+  fi
+
   # ── Ollama model loaded ───────────────────────────────────────────────────
   local ollama_loaded=0
   if command -v ollama &>/dev/null; then
@@ -170,9 +201,33 @@ preflight() {
     FFMPEG_CLASS="antinode"
   fi
 
-  # ── OpenClaw crons (heartbeat / review gate) ──────────────────────────────
-  # These are lightweight and do not consume significant resources.
-  # Tagged positive_node — they coexist, their polarity is outbound/neutral.
+  # ── booLang float-register (every 5 min) ─────────────────────────────────
+  # Runs gladys-ctp-report.ts via launchd StartInterval 300.
+  # Reads mining stats, writes BLID register — lightweight, outbound.
+  max=$((max + 1))
+  score=$((score + 1))
+  log "║  float-register: 5-min periodic (light) ║  +1  ║  -1  ║  positive_node        ║"
+
+  # ── booLang health-watchdog (every 5 min) ────────────────────────────────
+  # Runs health-watchdog.ts via launchd StartInterval 300.
+  # Monitoring only — outbound telemetry, no compute load.
+  max=$((max + 1))
+  score=$((score + 1))
+  log "║  health-watchdog: 5-min monitor (light) ║  +1  ║  -1  ║  positive_node        ║"
+
+  # ── yallbot (keep-alive Python daemon) ────────────────────────────────────
+  # Discord/API bot — event-driven, near-zero CPU at 2AM when no events fire.
+  local yallbot_pid
+  yallbot_pid=$(pgrep -f "yallbot.*daemon\|yallbot.*src\.daemon" 2>/dev/null | head -1 || true)
+  max=$((max + 1))
+  score=$((score + 1))
+  [ -n "$yallbot_pid" ] \
+    && log "║  yallbot: running (event-driven, idle)  ║  +1  ║  -1  ║  positive_node        ║" \
+    || log "║  yallbot: not running                   ║  +1  ║  -1  ║  positive_node        ║"
+
+  # ── OpenClaw crons (heartbeat / review gate / watchdog) ───────────────────
+  # heartbeat every 30 min, Hermes review gate every 5 min, watchdog every 10 min.
+  # All lightweight shell scripts — tagged positive_node.
   max=$((max + 1))
   score=$((score + 1))
   log "║  OpenClaw crons: coexist (lightweight)  ║  +1  ║  -1  ║  positive_node        ║"
@@ -219,10 +274,35 @@ preflight() {
 # ── Polarity rebalance ────────────────────────────────────────────────────────
 # Unload antinode processes to restore membrane equilibrium.
 # Depth 1: inversion_factor 1.0 — rebalance by unloading, then re-assess.
+#
+# xmrig suspension strategy:
+#   launchctl unload com.booLang.xmr-supervisor → stops supervisor
+#   pkill xmrig → stops active miner (supervisor won't restart it — it's unloaded)
+#   On cleanup: launchctl load → supervisor restarts xmrig automatically.
+#   This is the correct macOS pattern; killing xmrig alone just triggers restart.
+
+XMR_SUSPENDED=0
 
 polarity_rebalance() {
   log "POLARITY REBALANCE (depth 1, inversion_factor 1.0)"
   log "  Unloading antinodes to restore membrane equilibrium..."
+
+  # Suspend xmrig via supervisor unload (antinode: CPU + RAM competitor)
+  if [ "${XMRIG_RUNNING:-0}" -eq 1 ]; then
+    local xmr_plist="$HOME/Library/LaunchAgents/com.booLang.xmr-supervisor.plist"
+    if [ -f "$xmr_plist" ]; then
+      log "  xmrig running → unloading com.booLang.xmr-supervisor (antinode suspend)"
+      launchctl unload "$xmr_plist" 2>/dev/null || true
+      pkill -x xmrig 2>/dev/null || true
+      XMR_SUSPENDED=1
+      log "  xmr-supervisor unloaded — waiting 10s for RAM to release..."
+      sleep 10
+    else
+      log "  xmrig running but plist not found — sending SIGSTOP instead"
+      pkill -STOP -x xmrig 2>/dev/null || true
+      XMR_SUSPENDED=2   # SIGSTOP mode — resume with SIGCONT on cleanup
+    fi
+  fi
 
   # Unload Ollama model if resident (antinode: inbound-regulated, high-resistance)
   if [ "${OLLAMA_LOADED:-0}" -gt 0 ]; then
@@ -230,8 +310,8 @@ polarity_rebalance() {
     ollama stop 2>/dev/null \
       || ollama list 2>/dev/null | awk 'NR>1 {print $1}' | xargs -I{} ollama stop {} 2>/dev/null \
       || true
-    log "  Ollama model unloaded — waiting 10s for memory to settle..."
-    sleep 10
+    log "  Ollama model unloaded — waiting 8s for memory to settle..."
+    sleep 8
   fi
 
   # Clear stale Orpheus on port 5005 (threshold_breach → kill and reacquire)

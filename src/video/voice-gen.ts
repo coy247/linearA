@@ -7,51 +7,71 @@ export interface VoiceSegment {
   outputPath: string;
 }
 
-export const VOICE_RATES: Record<string, number> = {
-  "Ed's Voice": 160,
-  "Daniel (Enhanced)": 155,
-  "Eddy (Spanish (Mexico))": 150,
-  "Fred": 145,
-  "Evan (Enhanced)": 160,
-  "Ava (Enhanced)": 150,
+const ORPHEUS_URL = "http://127.0.0.1:5005";
+
+// Map script voiceId labels → Orpheus voice + emotion
+export const VOICE_MAP: Record<string, { voice: string; emotion: string }> = {
+  "Ed's Voice":               { voice: "dan",  emotion: "normal"     },
+  "Daniel (Enhanced)":        { voice: "leo",  emotion: "curious"    },
+  "Eddy (Spanish (Mexico))":  { voice: "leah", emotion: "frustrated" },
+  "Fred":                     { voice: "zac",  emotion: "excited"    },
+  "Evan (Enhanced)":          { voice: "tara", emotion: "happy"      },
+  "Ava (Enhanced)":           { voice: "zoe",  emotion: "whisper"    },
 };
 
-const DEFAULT_RATE = 155;
-
-export function buildSayCommand(segment: VoiceSegment): string[] {
-  const rate = VOICE_RATES[segment.voiceId] ?? DEFAULT_RATE;
-  return [
-    "say",
-    "-v", segment.voiceId,
-    "-r", String(rate),
-    segment.text,
-    "-o", segment.outputPath,
-  ];
-}
+const DEFAULT_VOICE = { voice: "dan", emotion: "normal" };
 
 export async function generateSegment(segment: VoiceSegment): Promise<void> {
-  const cmd = buildSayCommand(segment);
-  const process = new Deno.Command(cmd[0], { args: cmd.slice(1) });
-  const { code, stderr } = await process.output();
-  if (code !== 0) {
-    throw new Error(
-      `say failed for ${segment.segmentId}: ${new TextDecoder().decode(stderr)}`,
-    );
+  const mapping = VOICE_MAP[segment.voiceId] ?? DEFAULT_VOICE;
+
+  const res = await fetch(`${ORPHEUS_URL}/speak`, {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({
+      text:    segment.text,
+      voice:   mapping.voice,
+      emotion: mapping.emotion,
+    }),
+  });
+
+  if (!res.ok) {
+    const err = await res.text();
+    throw new Error(`Orpheus TTS failed for ${segment.segmentId}: ${err}`);
   }
+
+  const wav = new Uint8Array(await res.arrayBuffer());
+  await Deno.writeFile(segment.outputPath.replace(/\.aiff$/, ".wav"), wav);
 }
 
 export async function generateAll(
   voiceLines: VoiceLine[],
   outputDir: string,
 ): Promise<VoiceSegment[]> {
+  // Verify server is up before starting
+  try {
+    const health = await fetch(`${ORPHEUS_URL}/health`);
+    const { status } = await health.json();
+    if (status !== "ready") {
+      throw new Error("Model still loading");
+    }
+  } catch {
+    throw new Error(
+      `Orpheus TTS server not reachable at ${ORPHEUS_URL}.\n` +
+      `Start it with: ! bash "/Volumes/Macintosh NVMe/edgarzaro/Orpheus-TTS/start-server.sh"`,
+    );
+  }
+
   const segments: VoiceSegment[] = voiceLines.map((line) => ({
     segmentId: line.segmentId,
-    voiceId: line.voiceId,
-    text: line.text,
-    outputPath: `${outputDir}/${line.segmentId}.aiff`,
+    voiceId:   line.voiceId,
+    text:      line.text,
+    outputPath: `${outputDir}/${line.segmentId}.wav`,
   }));
+
   for (const segment of segments) {
+    console.log(`    ${segment.segmentId}  ${VOICE_MAP[segment.voiceId]?.voice ?? "dan"}  "${segment.text.slice(0, 50)}"`);
     await generateSegment(segment);
   }
+
   return segments;
 }
