@@ -8,7 +8,9 @@ function resolveValue(property: string, raw: string): { resolvedCSS: string; val
   const t = raw.trim();
 
   if (t.startsWith("bij6(")) {
-    if (property === "color" || property === "background") {
+    const isColorProp = property === "color" || property === "background" ||
+                        property.endsWith("-color") || property.endsWith("-background");
+    if (isColorProp) {
       const c = parseBij6Color(t);
       return { resolvedCSS: bij6ColorToCSS(c), valueType: "bij6" };
     }
@@ -37,7 +39,7 @@ function resolveValue(property: string, raw: string): { resolvedCSS: string; val
 /** Parse a single "daiin property: value;" line */
 function parseDecl(line: string): CSSDecl | null {
   // Accept: "daiin property: value;" or "  property: value;"
-  const m = line.match(/(?:daiin\s+)?([a-z-]+)\s*:\s*(.+?)\s*;?$/);
+  const m = line.match(/(?:daiin\s+)?([a-z0-9-]+)\s*:\s*(.+?)\s*;?$/);
   if (!m) return null;
   const property = m[1].trim();
   const rawValue = m[2].trim();

@@ -2,6 +2,7 @@
   "tasks": {
     "render:ep01": "deno run --allow-read --allow-write --allow-run src/video/orchestrator.ts --script episodes/ep01/script.md --out episodes/ep01/output.mp4",
     "render:ep01:short": "deno run --allow-read --allow-write --allow-run src/video/orchestrator.ts --script shorts/ep01-short/script.md --out shorts/ep01-short/output.mp4 --width 1080 --height 1920",
+    "render:ep01:short:dry": "deno run --allow-read --allow-write --allow-run src/video/orchestrator.ts --script shorts/ep01-short/script.md --out shorts/ep01-short/output.mp4 --width 1080 --height 1920 --dry-run",
     "render:ep01:dry": "deno run --allow-read --allow-write --allow-run src/video/orchestrator.ts --script episodes/ep01/script.md --out episodes/ep01/output.mp4 --dry-run",
     "test": "deno test --allow-net --allow-read src/ scripts/analyze_signs_test.ts spec/linear-a-fsm-validator-test.ts spec/linear-a-peer-review-test.ts",
     "test:canonical": "deno test --allow-net src/canonical_octet_test.ts",
@@ -9,6 +10,7 @@
     "test:fsm": "deno test --allow-net --allow-read spec/linear-a-fsm-validator-test.ts",
     "test:peer-review": "deno test --allow-read spec/linear-a-peer-review-test.ts",
     "build:boolangcss": "deno run --allow-read --allow-write src/boolangcss/compiler.ts",
+    "build:boolangcss:boobee": "deno run --allow-read --allow-write src/boolangcss/compiler.ts layers/layer1/boobee_swarm.blcss",
     "corpus:fetch": "deno run --allow-net --allow-write scripts/fetch_corpus.ts",
     "corpus:build": "deno run --allow-read --allow-write scripts/build_corpus.ts",
     "corpus:analyze": "deno run --allow-read --allow-write scripts/analyze_signs.ts",
@@ -23,8 +25,12 @@
     "hermes:scores": "deno eval \"const l=JSON.parse(Deno.readTextFileSync('data/scores/ledger.json')); console.log('\\nScore Ledger:'); l.entries.forEach(e=>console.log(' ',e.corpusId.padEnd(22),e.sas.toFixed(4),(e.delta!==null?(e.delta>0?'+':'')+e.delta.toFixed(4):'first').padStart(8),'tok/s:'+e.tokensPerSecond,e.solvedThisRun?'*** SOLVED ***':'')); console.log('\\nSolved:',l.solved.length); l.solved.forEach(s=>console.log(' ',s.scriptName,'\u2014',s.solvedAt,'/','SAS:'+s.sas.toFixed(4)));\"",
     "challenge": "deno run --allow-read --allow-write --allow-net scripts/run_challenge.ts",
     "challenge:fast": "deno run --allow-read --allow-write --allow-net scripts/run_challenge.ts --model hermes-local:latest",
-    "challenge:full": "deno run --allow-read --allow-write --allow-net scripts/run_challenge.ts --model gemma4-hermes:latest",
+    "challenge:full": "deno run --allow-read --allow-write --allow-net scripts/run_challenge.ts --model gemma4-hermes:8k",
     "render:ep02": "deno run --allow-read --allow-write --allow-run src/video/orchestrator.ts --script episodes/ep02/script.md --out episodes/ep02/output.mp4",
-    "render:ep02:dry": "deno run --allow-read --allow-write --allow-run src/video/orchestrator.ts --script episodes/ep02/script.md --out episodes/ep02/output.mp4 --dry-run"
+    "render:ep02:dry": "deno run --allow-read --allow-write --allow-run src/video/orchestrator.ts --script episodes/ep02/script.md --out episodes/ep02/output.mp4 --dry-run",
+    "prescreen:ep01": "deno run --allow-read --allow-write --allow-net --allow-env scripts/prescreen.ts --episode episodes/ep01/script.md --id ep01",
+    "prescreen:ep02": "deno run --allow-read --allow-write --allow-net --allow-env scripts/prescreen.ts --episode episodes/ep02/script.md --id ep02",
+    "prescreen:ep01:json": "deno run --allow-read --allow-write --allow-net --allow-env scripts/prescreen.ts --episode episodes/ep01/script.md --id ep01 --json",
+    "release:check": "deno run --allow-read scripts/release_check.ts"
   }
 }

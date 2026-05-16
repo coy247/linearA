@@ -68,7 +68,7 @@ async function main() {
   // When input is in layers/layer1/, write each artifact to its designated layer directory.
   // Otherwise fall back to writing alongside the input file.
   const fileName = inputArg.replace(/^.*\//, "").replace(/\.blcss$/, "");
-  const layer1Match = inputArg.match(/^(.*\/layers\/)layer1\//);
+  const layer1Match = inputArg.match(/^((?:.*\/)?layers\/)layer1\//);
 
   let linearAPath: string, vmcPath: string, cssPath: string;
   if (layer1Match) {
