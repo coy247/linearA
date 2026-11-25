@@ -56,3 +56,30 @@ Added by Claude (not in the original three outcomes), to close a gap:
 - One run per corpus at temperature 0.2: a single sample, not a rate.
 - The control is in English and example 1 is in English, so the control is deliberately easy.
 - v1 records and v2 records are not comparable by F1 alone; compare `verdict` first.
+
+---
+
+## Addendum, 2026-11-24 23:23:51 CST (appended after the v2 run; nothing above was edited)
+
+**Result of the v2 run** (records at 2026-11-25T04:25Z and 04:30Z in `data/scores/calibration.json`):
+
+| corpus             | verdict   | F1     | every-sign F1 | best fixed-length F1 | lift    |
+|--------------------|-----------|--------|---------------|----------------------|---------|
+| `control_english`  | segmented | 0.6512 | 0.3920        | 0.3519 (k=3)         | +0.2592 |
+| `byblos_syllabary` | segmented | 0.2687 | 0.3179        | 0.2577 (k=2)         | −0.0492 |
+
+**Provenance of the 0.80 bar.** The original outcome table (from Ed) had three rows, and "segments"
+meant only "valid JSON with a real number of groups" — a test of the format, not of the task. The
+0.80 control bar and the "inconclusive" row were added by Claude in this file before the v2 run, not
+by Ed. Ed adopted them after seeing the result (message of 2026-11-24, evening): the gap was in the
+outcome table, and the five-corpus rerun is held. From here on the bar is superseded by lift (below).
+
+**What the v2 run decided.** By the inconclusive row: no model swap, no five-corpus rerun.
+Reading agreed afterwards: the control shows the model can follow the instruction (precision 0.90,
+lift +0.26; recall 0.51 is under-splitting). Byblos is a length prior, not structure: 410 of 462
+groups are pairs, lift −0.05. Ed's inference, not tested: another general model probably will not
+change the byblos result either.
+
+**Change of score.** F1 alone is retired as the score: a boundary after every sign already earns
+0.27–0.43 on these corpora. The score is now lift = model F1 − max(every-sign F1, best fixed-length F1),
+stored on every record. Next step is pre-registered in PREREG-2026-11-24-prompt-v3.md.

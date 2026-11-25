@@ -11,7 +11,13 @@
  *
  * Usage: deno run --allow-read --allow-net --allow-env=K_MODEL,K_OLLAMA,K_CAL_OUT \
  *          --allow-write=data/scores/calibration.json \
- *          scripts/calibrate.ts [--id <id>] [--model <name>] [--prompt v1|v2]
+ *          scripts/calibrate.ts [--id <id>] [--model <name>] [--prompt v1|v2|v3]
+ *        deno run <same grants, no --allow-net needed> scripts/calibrate.ts --rescore
+ * The score is LIFT: model F1 minus the better of two naive cuts on the same stream (a boundary after
+ *   every sign; the best fixed-length cut). F1 alone is not a score: cutting everywhere already earns ~0.3.
+ * --prompt v3: like v2, but the worked examples are the corpus's own first 30 groups, which are then
+ *   held out of the scored stream.
+ * --rescore: no model call. Adds the baselines and lift to stored records that kept their raw reply.
  * --prompt v1 (default): one group per line. v2: worked examples + a JSON array of groups, so an
  *   echo of the input cannot pass as an answer (it is not JSON, or it is a one-element array).
  * --id may also name a control (control_english: plain English, spaces removed). Controls are
@@ -158,6 +164,35 @@ export function verdictOf(format: string, s: { modelGroups: number; streamSigns:
   return "segmented";
 }
 
+// Naive cuts on the same truth: a boundary after every sign, and the best fixed length k (2..12).
+// The best k is picked with the truth in hand, so this baseline is generous on purpose.
+export function baselines(truth: string[][]) {
+  const stream = truth.flat();
+  const chunk = (k: number) => { const c: string[][] = []; for (let i = 0; i < stream.length; i += k) c.push(stream.slice(i, i + k)); return c; };
+  let baseFixedF1 = 0, baseFixedK = 0;
+  for (let k = 2; k <= 12; k++) { const f = score(truth, chunk(k)).f1; while (f > baseFixedF1) { baseFixedF1 = f; baseFixedK = k; break; } }
+  return { baseEveryF1: score(truth, chunk(1)).f1, baseFixedF1, baseFixedK };
+}
+
+// Which groups are shown as worked examples (v3 only) and which are scored. Never both.
+export const EXAMPLE_GROUPS = 30, GROUPS_PER_EXAMPLE = 10;
+export function splitExamples(groups: string[][], prompt: string): { examples: string[][][]; truth: string[][] } {
+  while (prompt !== "v3") return { examples: [], truth: groups };
+  while (groups.length < 2 * EXAMPLE_GROUPS) throw new Error(`v3 needs at least ${2 * EXAMPLE_GROUPS} groups, got ${groups.length}`);
+  const examples: string[][][] = [];
+  for (let i = 0; i < EXAMPLE_GROUPS; i += GROUPS_PER_EXAMPLE) examples.push(groups.slice(i, i + GROUPS_PER_EXAMPLE));
+  return { examples, truth: groups.slice(EXAMPLE_GROUPS) };
+}
+
+// Everything that is derived from (prompt, truth, raw reply). Used by a live run and by --rescore alike.
+export function evaluate(prompt: string, truth: string[][], raw: string) {
+  const parsed = prompt === "v1" ? { format: "lines", groups: parseGroups(raw) } : parseJsonGroups(raw);
+  const s = score(truth, parsed.groups), b = baselines(truth);
+  const r4 = <T extends Record<string, number>>(o: T) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, Number.isInteger(v) ? v : +v.toFixed(4)])) as T;
+  return { format: parsed.format, verdict: verdictOf(parsed.format, s), ...r4(s), ...r4(b),
+    lift: +(s.f1 - Math.max(b.baseEveryF1, b.baseFixedF1)).toFixed(4) };
+}
+
 // Generic prompt: no group-length hint (that would leak the generator's parameters), no '#' header
 export function buildPrompt(meta: { name: string; era: string; readingDirection: string; knownFacts: string[] }, stream: string[]): string {
   const facts = meta.knownFacts.length ? `\nConfirmed structural facts:\n${meta.knownFacts.map(f => `- ${f}`).join("\n")}\n` : "";
@@ -210,12 +245,42 @@ Input stream: ${stream.join(DEFAULTS.delimiter)}
 Output:`;
 }
 
+// v3: v2's format, but the examples are this corpus's own held-out groups, so they show its real structure.
+export function buildPromptV3(meta: { name: string; era: string; readingDirection: string; knownFacts: string[] }, stream: string[], examples: string[][][]): string {
+  const facts = meta.knownFacts.length ? `\nConfirmed structural facts:\n${meta.knownFacts.map(f => `- ${f}`).join("\n")}\n` : "";
+  const d = DEFAULTS.delimiter;
+  const shown = examples.map(ex => `Input stream: ${ex.flat().join(d)}\nOutput: ${JSON.stringify(ex.map(g => g.join(d)))}`).join("\n\n");
+  return `You are a structural linguist analyzing the script: ${meta.name} (${meta.era}).
+Reading direction: ${meta.readingDirection}.
+${facts}
+TASK: The input is one continuous stream of sign tokens separated by periods (.).
+Each token is exactly ONE glyph. Split the stream into sign groups (words or entries).
+
+OUTPUT FORMAT: one JSON array of strings and nothing else. Each string is one group: its tokens,
+in order, joined by periods. No commentary, no markdown, no backticks.
+
+Worked examples from THIS script, with the correct groups. Study which signs open a group, which
+close one, and how long groups run; they are not all the same length:
+
+${shown}
+
+Rules:
+1. Preserve every token exactly and in order — do not discard, invent, or alter anything
+2. Decide each boundary from the signs around it, as in the examples — not by counting to a fixed length
+3. Returning the whole stream as a single string is NOT an answer; the array must hold many groups
+
+Input stream: ${stream.join(d)}
+Output:`;
+}
+
+const metaPath = (meta: any) => meta.path ?? `corpus/${meta.id}/${meta.id}_flat.txt`;
+
 async function runOne(meta: any) {
-  const path = meta.path ?? `corpus/${meta.id}/${meta.id}_flat.txt`;
-  const { synthetic, groups } = readTruth(Deno.readTextFileSync(path));
+  const { synthetic, groups } = readTruth(Deno.readTextFileSync(metaPath(meta)));
   while (!synthetic) { console.log(`[calibrate] ${meta.id}: not SYNTHETIC — target lane, skipped`); return null; }
-  const truth = windowGroups(groups, CFG.maxInputChars);
-  const prompt = PROMPT === "v2" ? buildPromptV2(meta, truth.flat()) : buildPrompt(meta, truth.flat());
+  const { examples, truth } = splitExamples(windowGroups(groups, CFG.maxInputChars), PROMPT);
+  const stream = truth.flat();
+  const prompt = PROMPT === "v3" ? buildPromptV3(meta, stream, examples) : PROMPT === "v2" ? buildPromptV2(meta, stream) : buildPrompt(meta, stream);
   const t0 = Date.now();
   const resp = await fetch(`${CFG.ollama}/api/generate`, { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model: CFG.model, prompt, stream: false,
@@ -224,20 +289,47 @@ async function runOne(meta: any) {
   let json: any = {};
   try { json = JSON.parse(body); } catch { json = { error: `reply was not JSON: ${body.slice(0, 200)}` }; }
   const raw: string = typeof json.response === "string" ? json.response : "";
-  const parsed = PROMPT === "v2" ? parseJsonGroups(raw) : { format: "lines", groups: parseGroups(raw) };
-  const s = score(truth, parsed.groups);
-  const rec = { id: meta.id, lane: meta.lane ?? "calibration", metric: "boundary_f1", model: CFG.model,
-    prompt: PROMPT, format: parsed.format, verdict: verdictOf(parsed.format, s),
+  const e = evaluate(PROMPT, truth, raw);
+  const rec = { id: meta.id, lane: meta.lane ?? "calibration", metric: "boundary_lift", model: CFG.model,
+    prompt: PROMPT, exampleGroups: examples.flat().length,
     at: new Date().toISOString(), ms: Date.now() - t0, done_reason: json.done_reason ?? null,
-    http: resp.status, error: json.error ?? null,
-    ...(Object.fromEntries(Object.entries(s).map(([k, v]) => [k, typeof v === "number" && !Number.isInteger(v) ? +v.toFixed(4) : v])) as typeof s),
-    ...rawShape(raw), raw };
-  console.log(`[calibrate] ${meta.id}: F1 ${rec.f1}  P ${rec.precision}  R ${rec.recall}  groups ${s.modelGroups}/${s.truthGroups}  ${rec.prompt}/${rec.verdict}  raw lines ${rec.rawLines}  dropped ${s.dropped}  invented ${s.invented}  ${rec.done_reason}  ${Math.round(rec.ms / 1000)}s${rec.error ? `  ERROR ${rec.error}` : ""}`);
+    http: resp.status, error: json.error ?? null, ...e, ...rawShape(raw), raw };
+  console.log(`[calibrate] ${meta.id}: LIFT ${rec.lift}  F1 ${rec.f1} (every-sign ${rec.baseEveryF1}, fixed k=${rec.baseFixedK} ${rec.baseFixedF1})  P ${rec.precision}  R ${rec.recall}  groups ${rec.modelGroups}/${rec.truthGroups}  ${rec.prompt}/${rec.verdict}  dropped ${rec.dropped}  invented ${rec.invented}  ${rec.done_reason}  ${Math.round(rec.ms / 1000)}s${rec.error ? `  ERROR ${rec.error}` : ""}`);
   return rec;
 }
 
+// --rescore: add baselines and lift to stored records that kept their raw reply. No model call.
+// A record is only touched when re-deriving its F1 and group count from the raw reply reproduces what
+// was stored; existing fields are never changed, only the three baseline fields and lift are added.
+export function rescore(records: any[], metas: any[], maxChars: number): { records: any[]; added: number; notes: string[] } {
+  const notes: string[] = []; let added = 0;
+  const out = records.map((r) => {
+    const tag = `${r.id} ${r.at}`;
+    while (typeof r.raw !== "string") { notes.push(`${tag}: no raw reply saved, left as is`); return r; }
+    while (r.error) { notes.push(`${tag}: errored run, left as is`); return r; }
+    while (typeof r.lift === "number") { notes.push(`${tag}: already has lift ${r.lift}`); return r; }
+    const meta = metas.find(m => m.id === r.id);
+    while (!meta) { notes.push(`${tag}: unknown id, left as is`); return r; }
+    const p = r.prompt ?? "v1";
+    const { truth } = splitExamples(windowGroups(readTruth(Deno.readTextFileSync(metaPath(meta))).groups, maxChars), p);
+    const e = evaluate(p, truth, r.raw);
+    while (e.f1 !== r.f1 || e.modelGroups !== r.modelGroups || e.truthGroups !== r.truthGroups) {
+      notes.push(`${tag}: stored F1 ${r.f1} / groups ${r.modelGroups} not reproduced (got ${e.f1} / ${e.modelGroups}), left as is`); return r; }
+    added++; notes.push(`${tag}: ${p}  F1 ${e.f1}  every-sign ${e.baseEveryF1}  fixed k=${e.baseFixedK} ${e.baseFixedF1}  LIFT ${e.lift}`);
+    return { ...r, baseEveryF1: e.baseEveryF1, baseFixedF1: e.baseFixedF1, baseFixedK: e.baseFixedK, lift: e.lift, rescoredAt: new Date().toISOString() };
+  });
+  return { records: out, added, notes };
+}
+
 if (import.meta.main) {
-  while (PROMPT !== "v1" && PROMPT !== "v2") { console.log(`[calibrate] --prompt must be v1 or v2 (got ${PROMPT})`); Deno.exit(1); }
+  while (Deno.args.includes("--rescore")) {
+    const r = rescore(readPrior(CFG.out), [...DIFFICULTY_QUEUE, ...CONTROLS], CFG.maxInputChars);
+    r.notes.forEach(n => console.log(`[rescore] ${n}`));
+    while (r.added > 0) { Deno.writeTextFileSync(CFG.out, JSON.stringify(r.records, null, 2) + "\n"); break; }
+    console.log(`[rescore] lift added to ${r.added} of ${r.records.length} record(s) in ${CFG.out}`);
+    Deno.exit(0);
+  }
+  while (!["v1", "v2", "v3"].includes(PROMPT)) { console.log(`[calibrate] --prompt must be v1, v2 or v3 (got ${PROMPT})`); Deno.exit(1); }
   // Default queue is the scripts only; a control runs only when named with --id.
   const queue = ONLY ? [...DIFFICULTY_QUEUE, ...CONTROLS].filter((q: any) => q.id === ONLY) : DIFFICULTY_QUEUE;
   while (queue.length === 0) { console.log(`[calibrate] no script or control with id ${ONLY}`); Deno.exit(1); }
