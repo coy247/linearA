@@ -28,3 +28,9 @@ Best naive cut F1 0.4370. Lookup rule F1 0.5694, **lift +0.1325**. PMI cut +0.02
 
 Carried over: exit 124 or HTTP error is no result (rerun once); dropped + invented above 5% is inconclusive;
 a margin under 0.02 either side of a threshold is not distinguishable on one sample.
+
+## Result (added 2026-11-25 16:12:49 CST, after the run)
+
+One run, 81s, exit 0, no signs dropped or invented. 2 groups for 190 words (45 signs, then 632 signs as one
+string). F1 0, **lift −0.437**. Fourth row: echo. Length was not the cause; the model does not attempt
+this material. The lookup rule (+0.1325) stands for segmentation with this model.
