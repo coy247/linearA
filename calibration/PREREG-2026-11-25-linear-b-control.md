@@ -45,3 +45,16 @@ On the same split: best naive cut F1 0.4385. Lookup rule F1 0.5583, **lift +0.11
 - The scored stream is about 2,400 signs; the English control was 563 letters. A length failure
   (truncated or abandoned output) would show as dropped signs and fall under the 5% rule.
 - Source repo states no licence: the control file is for local use and is not pushed.
+
+## Result (added 2026-11-25 15:26:57 CST, after the run)
+
+One run, 631s, exit 0, no signs dropped or invented. F1 0.0029, **lift −0.4356**. Third row of the table: fail.
+
+The model returned 3 groups for 694 words: two short ones (7 and 38 signs), then the remaining 2,424
+signs as a single string. That is an echo in JSON form, not wrong boundaries. The scorer labelled it
+`segmented` because the array had more than one entry; the label is too lenient and should not be read
+as the model having attempted the task.
+
+Not separated by this run: whether the cause is the stream length (2,469 signs; the English control that
+worked was 563 letters) or the material. byblos v3 at a similar length did produce 225 groups, so length
+alone does not explain it. No further session was run; per the table, the lookup rule (+0.1198) stands.
