@@ -44,6 +44,7 @@ const CFG = { ...DEFAULTS,
   model: arg("--model") ?? Deno.env.get("K_MODEL") ?? DEFAULTS.model,
   ollama: Deno.env.get("K_OLLAMA") ?? DEFAULTS.ollama,
   out: Deno.env.get("K_CAL_OUT") ?? DEFAULTS.out,
+  maxInputChars: Number(arg("--max-chars") ?? DEFAULTS.maxInputChars),   // a shorter window, this run only
 };
 const ONLY = arg("--id");
 const PROMPT = arg("--prompt") ?? "v1";
@@ -296,7 +297,7 @@ async function runOne(meta: any) {
   const raw: string = typeof json.response === "string" ? json.response : "";
   const e = evaluate(PROMPT, truth, raw);
   const rec = { id: meta.id, lane: meta.lane ?? "calibration", metric: "boundary_lift", model: CFG.model,
-    prompt: PROMPT, exampleGroups: examples.flat().length,
+    prompt: PROMPT, maxChars: CFG.maxInputChars, exampleGroups: examples.flat().length,
     at: new Date().toISOString(), ms: Date.now() - t0, done_reason: json.done_reason ?? null,
     http: resp.status, error: json.error ?? null, ...e, ...rawShape(raw), raw };
   console.log(`[calibrate] ${meta.id}: LIFT ${rec.lift}  F1 ${rec.f1} (every-sign ${rec.baseEveryF1}, fixed k=${rec.baseFixedK} ${rec.baseFixedF1})  P ${rec.precision}  R ${rec.recall}  groups ${rec.modelGroups}/${rec.truthGroups}  ${rec.prompt}/${rec.verdict}  dropped ${rec.dropped}  invented ${rec.invented}  ${rec.done_reason}  ${Math.round(rec.ms / 1000)}s${rec.error ? `  ERROR ${rec.error}` : ""}`);

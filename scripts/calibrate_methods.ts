@@ -16,7 +16,8 @@ const ALL = ["rongorongo", "proto_elamite", "byblos_syllabary", "cretan_hierogly
 const ONLY = Deno.args.indexOf("--id") >= 0 ? Deno.args[Deno.args.indexOf("--id") + 1] : undefined;   // a control runs only when named
 const IDS = ONLY ? [ONLY] : ALL;
 const pathOf = (id: string) => CONTROLS.find(c => c.id === id)?.path ?? `corpus/${id}/${id}_flat.txt`;
-const MAX_CHARS = 8000;
+const MC = Deno.args.indexOf("--max-chars");
+const MAX_CHARS = MC >= 0 ? Number(Deno.args[MC + 1]) : 8000;
 
 // Cut positions (a boundary sits before stream index i) -> groups
 export function groupsFromCuts(stream: string[], cuts: Set<number>): string[][] {
@@ -67,7 +68,7 @@ if (import.meta.main) {
     const methods: [string, Set<number>][] = [["rule", ruleCuts(examples, stream)], ["stat", statCuts(examples, stream).cuts]];
     for (const [method, cuts] of methods) {
       const s = score(truth, groupsFromCuts(stream, cuts));
-      const rec = { id, lane: CONTROLS.some(c => c.id === id) ? "control" : "calibration", method, metric: "boundary_lift", exampleGroups: examples.length,
+      const rec = { id, lane: CONTROLS.some(c => c.id === id) ? "control" : "calibration", method, metric: "boundary_lift", maxChars: MAX_CHARS, exampleGroups: examples.length,
         f1: r4(s.f1), precision: r4(s.precision), recall: r4(s.recall), modelGroups: s.modelGroups, truthGroups: s.truthGroups,
         baseEveryF1: r4(b.baseEveryF1), baseFixedF1: r4(b.baseFixedF1), baseFixedK: b.baseFixedK, lift: r4(s.f1 - bar),
         at: new Date().toISOString() };
