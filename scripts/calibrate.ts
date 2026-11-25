@@ -53,6 +53,11 @@ export const CONTROLS = [{
   id: "control_english", name: "Control (plain English, spaces removed)", era: "modern", lane: "control",
   path: "calibration/controls/control_english_flat.txt", readingDirection: "ltr",
   knownFacts: ["Each token is one lowercase Latin letter", "Each group is one ordinary English word"],
+}, {
+  // Real deciphered text, so no SYNTHETIC header: a listed control is known-answer by construction.
+  id: "control_linear_b", name: "Linear B (Mycenaean Greek, transliterated syllabograms)", era: "c. 1400-1200 BCE", lane: "control",
+  path: "calibration/controls/control_linear_b_flat.txt", readingDirection: "ltr",
+  knownFacts: ["Each token is one syllabogram in standard transliteration", "Each group is one word as divided on the tablet"],
 }];
 
 // ── Truth: groups from the flat file, '#' and ';' lines dropped ──
@@ -277,7 +282,7 @@ const metaPath = (meta: any) => meta.path ?? `corpus/${meta.id}/${meta.id}_flat.
 
 async function runOne(meta: any) {
   const { synthetic, groups } = readTruth(Deno.readTextFileSync(metaPath(meta)));
-  while (!synthetic) { console.log(`[calibrate] ${meta.id}: not SYNTHETIC — target lane, skipped`); return null; }
+  while (!synthetic && meta.lane !== "control") { console.log(`[calibrate] ${meta.id}: not SYNTHETIC — target lane, skipped`); return null; }
   const { examples, truth } = splitExamples(windowGroups(groups, CFG.maxInputChars), PROMPT);
   const stream = truth.flat();
   const prompt = PROMPT === "v3" ? buildPromptV3(meta, stream, examples) : PROMPT === "v2" ? buildPromptV2(meta, stream) : buildPrompt(meta, stream);

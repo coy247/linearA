@@ -44,3 +44,9 @@ baseline is generous.
   simple method; a general model that reads the examples has that much signal to find.
 - 18 of byblos's 113 signs are strongly positional (over 60% of their occurrences open or close a group).
 - v3 and v2 are scored on different streams (150 vs 180 groups); compare lift, not F1.
+
+## Result (added 2026-11-25 15:15:59 CST, after the run)
+
+byblos_syllabary, prompt v3, 2026-11-24: verdict segmented, F1 0.2198, lift −0.1023. **Fail.** 132 of the
+model's 225 groups were exactly three signs long: a length habit, not boundaries read from the signs.
+The five-corpus rerun was not done. Offline lookup rule on the same split: lift +0.091.

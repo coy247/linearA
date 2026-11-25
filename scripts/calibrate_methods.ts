@@ -7,12 +7,15 @@
  * Writes only data/scores/calibration_methods.json (append). Never touches ledger.json or calibration.json.
  *
  * Usage: deno run --config deno.json --allow-read --allow-env=K_MODEL,K_OLLAMA,K_CAL_OUT \
- *          --allow-write=data/scores/calibration_methods.json scripts/calibrate_methods.ts
+ *          --allow-write=data/scores/calibration_methods.json scripts/calibrate_methods.ts [--id <id>]
  */
-import { baselines, readPrior, readTruth, score, splitExamples, windowGroups } from "./calibrate.ts";
+import { baselines, CONTROLS, readPrior, readTruth, score, splitExamples, windowGroups } from "./calibrate.ts";
 
 const OUT = "data/scores/calibration_methods.json";
-const IDS = ["rongorongo", "proto_elamite", "byblos_syllabary", "cretan_hieroglyphic", "indus_valley"];
+const ALL = ["rongorongo", "proto_elamite", "byblos_syllabary", "cretan_hieroglyphic", "indus_valley"];
+const ONLY = Deno.args.indexOf("--id") >= 0 ? Deno.args[Deno.args.indexOf("--id") + 1] : undefined;   // a control runs only when named
+const IDS = ONLY ? [ONLY] : ALL;
+const pathOf = (id: string) => CONTROLS.find(c => c.id === id)?.path ?? `corpus/${id}/${id}_flat.txt`;
 const MAX_CHARS = 8000;
 
 // Cut positions (a boundary sits before stream index i) -> groups
@@ -57,14 +60,14 @@ if (import.meta.main) {
   const prior = readPrior(OUT);   // missing file -> []; a file that is not a JSON array stops the run here
   const recs: unknown[] = [];
   for (const id of IDS) {
-    const all = windowGroups(readTruth(Deno.readTextFileSync(`corpus/${id}/${id}_flat.txt`)).groups, MAX_CHARS);
+    const all = windowGroups(readTruth(Deno.readTextFileSync(pathOf(id))).groups, MAX_CHARS);
     const { examples: ex3, truth } = splitExamples(all, "v3");
     const examples = ex3.flat(), stream = truth.flat(), b = baselines(truth);
     const bar = Math.max(b.baseEveryF1, b.baseFixedF1);
     const methods: [string, Set<number>][] = [["rule", ruleCuts(examples, stream)], ["stat", statCuts(examples, stream).cuts]];
     for (const [method, cuts] of methods) {
       const s = score(truth, groupsFromCuts(stream, cuts));
-      const rec = { id, lane: "calibration", method, metric: "boundary_lift", exampleGroups: examples.length,
+      const rec = { id, lane: CONTROLS.some(c => c.id === id) ? "control" : "calibration", method, metric: "boundary_lift", exampleGroups: examples.length,
         f1: r4(s.f1), precision: r4(s.precision), recall: r4(s.recall), modelGroups: s.modelGroups, truthGroups: s.truthGroups,
         baseEveryF1: r4(b.baseEveryF1), baseFixedF1: r4(b.baseFixedF1), baseFixedK: b.baseFixedK, lift: r4(s.f1 - bar),
         at: new Date().toISOString() };
