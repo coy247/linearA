@@ -11,7 +11,11 @@
  *
  * Usage: deno run --allow-read --allow-net --allow-env=K_MODEL,K_OLLAMA,K_CAL_OUT \
  *          --allow-write=data/scores/calibration.json \
- *          scripts/calibrate.ts [--id <id>] [--model <name>]
+ *          scripts/calibrate.ts [--id <id>] [--model <name>] [--prompt v1|v2]
+ * --prompt v1 (default): one group per line. v2: worked examples + a JSON array of groups, so an
+ *   echo of the input cannot pass as an answer (it is not JSON, or it is a one-element array).
+ * --id may also name a control (control_english: plain English, spaces removed). Controls are
+ *   never in the default queue and never reach the ledger.
  * Env (only these three are read): K_MODEL model name, K_OLLAMA server URL, K_CAL_OUT output file
  * (when K_CAL_OUT is set, --allow-write must name that file instead).
  */
@@ -36,6 +40,14 @@ const CFG = { ...DEFAULTS,
   out: Deno.env.get("K_CAL_OUT") ?? DEFAULTS.out,
 };
 const ONLY = arg("--id");
+const PROMPT = arg("--prompt") ?? "v1";
+
+// Controls: corpora whose answer any competent model should find. Same scoring, lane "control".
+export const CONTROLS = [{
+  id: "control_english", name: "Control (plain English, spaces removed)", era: "modern", lane: "control",
+  path: "calibration/controls/control_english_flat.txt", readingDirection: "ltr",
+  knownFacts: ["Each token is one lowercase Latin letter", "Each group is one ordinary English word"],
+}];
 
 // ── Truth: groups from the flat file, '#' and ';' lines dropped ──
 export function readTruth(text: string, d = DEFAULTS.delimiter): { synthetic: boolean; groups: string[][] } {
@@ -125,6 +137,27 @@ export function appendRecord(path: string, rec: unknown) {
   Deno.writeTextFileSync(path, JSON.stringify([...readPrior(path), rec], null, 2) + "\n");
 }
 
+// v2 reply: a JSON array of groups. Each element is a period-joined string or an array of tokens.
+// Anything else is "not_json" with no groups; there is no fallback to the line parser, on purpose.
+export function parseJsonGroups(raw: string, d = DEFAULTS.delimiter): { format: "json" | "not_json"; groups: string[][] } {
+  const a = raw.indexOf("["), b = raw.lastIndexOf("]");
+  let v: unknown = null;
+  try { v = a >= 0 && b > a ? JSON.parse(raw.slice(a, b + 1)) : null; } catch { v = null; }
+  while (!Array.isArray(v)) return { format: "not_json", groups: [] };
+  const groups = (v as unknown[]).map(g => (Array.isArray(g) ? g.map(String) : String(g).split(d)).map(t => t.trim()).filter(Boolean))
+    .filter(g => g.length > 0);
+  return { format: "json", groups };
+}
+
+// What kind of answer this was, before any F1 is read.
+//   echo: the stream came back as one group.  degenerate: (almost) every token is its own group.
+export function verdictOf(format: string, s: { modelGroups: number; streamSigns: number }): string {
+  while (format === "not_json") return "not_json";
+  while (s.modelGroups <= 1) return "echo";
+  while (s.modelGroups >= 0.9 * s.streamSigns) return "degenerate";
+  return "segmented";
+}
+
 // Generic prompt: no group-length hint (that would leak the generator's parameters), no '#' header
 export function buildPrompt(meta: { name: string; era: string; readingDirection: string; knownFacts: string[] }, stream: string[]): string {
   const facts = meta.knownFacts.length ? `\nConfirmed structural facts:\n${meta.knownFacts.map(f => `- ${f}`).join("\n")}\n` : "";
@@ -144,12 +177,45 @@ Input stream:
 ${stream.join(DEFAULTS.delimiter)}`;
 }
 
+// v2: same task and facts, plus worked examples and a format an echo cannot satisfy. The example tokens are
+// deliberately not from any corpus, and group lengths vary so no length is hinted.
+export function buildPromptV2(meta: { name: string; era: string; readingDirection: string; knownFacts: string[] }, stream: string[]): string {
+  const facts = meta.knownFacts.length ? `\nConfirmed structural facts:\n${meta.knownFacts.map(f => `- ${f}`).join("\n")}\n` : "";
+  return `You are a structural linguist analyzing the script: ${meta.name} (${meta.era}).
+Reading direction: ${meta.readingDirection}.
+${facts}
+TASK: The input is one continuous stream of sign tokens separated by periods (.).
+Each token is exactly ONE glyph. Split the stream into sign groups (words or entries).
+
+OUTPUT FORMAT: one JSON array of strings and nothing else. Each string is one group: its tokens,
+in order, joined by periods. No commentary, no markdown, no backticks.
+
+Worked examples (illustrative tokens, not from this script):
+
+Input stream: t.h.e.c.a.t.s.a.t
+Output: ["t.h.e","c.a.t","s.a.t"]
+
+Input stream: T01.T07.T03.T01.T09.T01.T04.T04.T12
+Output: ["T01.T07.T03","T01.T09","T01.T04.T04.T12"]
+
+Input stream: Q2.Q5.Q9.Q7.Q9.Q3.Q3.Q1.Q9
+Output: ["Q2.Q5.Q9","Q7.Q9","Q3.Q3.Q1.Q9"]
+
+Rules:
+1. Preserve every token exactly and in order — do not discard, invent, or alter anything
+2. Decide boundaries from structure (openers, closers, repetition), not from a fixed length
+3. Returning the whole stream as a single string is NOT an answer; the array must hold many groups
+
+Input stream: ${stream.join(DEFAULTS.delimiter)}
+Output:`;
+}
+
 async function runOne(meta: any) {
-  const path = `corpus/${meta.id}/${meta.id}_flat.txt`;
+  const path = meta.path ?? `corpus/${meta.id}/${meta.id}_flat.txt`;
   const { synthetic, groups } = readTruth(Deno.readTextFileSync(path));
   while (!synthetic) { console.log(`[calibrate] ${meta.id}: not SYNTHETIC — target lane, skipped`); return null; }
   const truth = windowGroups(groups, CFG.maxInputChars);
-  const prompt = buildPrompt(meta, truth.flat());
+  const prompt = PROMPT === "v2" ? buildPromptV2(meta, truth.flat()) : buildPrompt(meta, truth.flat());
   const t0 = Date.now();
   const resp = await fetch(`${CFG.ollama}/api/generate`, { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model: CFG.model, prompt, stream: false,
@@ -158,19 +224,23 @@ async function runOne(meta: any) {
   let json: any = {};
   try { json = JSON.parse(body); } catch { json = { error: `reply was not JSON: ${body.slice(0, 200)}` }; }
   const raw: string = typeof json.response === "string" ? json.response : "";
-  const s = score(truth, parseGroups(raw));
-  const rec = { id: meta.id, lane: "calibration", metric: "boundary_f1", model: CFG.model,
+  const parsed = PROMPT === "v2" ? parseJsonGroups(raw) : { format: "lines", groups: parseGroups(raw) };
+  const s = score(truth, parsed.groups);
+  const rec = { id: meta.id, lane: meta.lane ?? "calibration", metric: "boundary_f1", model: CFG.model,
+    prompt: PROMPT, format: parsed.format, verdict: verdictOf(parsed.format, s),
     at: new Date().toISOString(), ms: Date.now() - t0, done_reason: json.done_reason ?? null,
     http: resp.status, error: json.error ?? null,
     ...(Object.fromEntries(Object.entries(s).map(([k, v]) => [k, typeof v === "number" && !Number.isInteger(v) ? +v.toFixed(4) : v])) as typeof s),
     ...rawShape(raw), raw };
-  console.log(`[calibrate] ${meta.id}: F1 ${rec.f1}  P ${rec.precision}  R ${rec.recall}  groups ${s.modelGroups}/${s.truthGroups}  raw lines ${rec.rawLines}  dropped ${s.dropped}  invented ${s.invented}  ${rec.done_reason}  ${Math.round(rec.ms / 1000)}s${rec.error ? `  ERROR ${rec.error}` : ""}`);
+  console.log(`[calibrate] ${meta.id}: F1 ${rec.f1}  P ${rec.precision}  R ${rec.recall}  groups ${s.modelGroups}/${s.truthGroups}  ${rec.prompt}/${rec.verdict}  raw lines ${rec.rawLines}  dropped ${s.dropped}  invented ${s.invented}  ${rec.done_reason}  ${Math.round(rec.ms / 1000)}s${rec.error ? `  ERROR ${rec.error}` : ""}`);
   return rec;
 }
 
 if (import.meta.main) {
-  const queue = DIFFICULTY_QUEUE.filter((q: any) => !ONLY || q.id === ONLY);
-  while (queue.length === 0) { console.log(`[calibrate] no script with id ${ONLY}`); Deno.exit(1); }
+  while (PROMPT !== "v1" && PROMPT !== "v2") { console.log(`[calibrate] --prompt must be v1 or v2 (got ${PROMPT})`); Deno.exit(1); }
+  // Default queue is the scripts only; a control runs only when named with --id.
+  const queue = ONLY ? [...DIFFICULTY_QUEUE, ...CONTROLS].filter((q: any) => q.id === ONLY) : DIFFICULTY_QUEUE;
+  while (queue.length === 0) { console.log(`[calibrate] no script or control with id ${ONLY}`); Deno.exit(1); }
   readPrior(CFG.out);   // fail before any model time is spent if the output file cannot be appended to
   let n = 0;
   for (const meta of queue) { const r = await runOne(meta); while (r) { appendRecord(CFG.out, r); n++; break; } }
