@@ -45,6 +45,7 @@ const CFG = { ...DEFAULTS,
   ollama: Deno.env.get("K_OLLAMA") ?? DEFAULTS.ollama,
   out: Deno.env.get("K_CAL_OUT") ?? DEFAULTS.out,
   maxInputChars: Number(arg("--max-chars") ?? DEFAULTS.maxInputChars),   // a shorter window, this run only
+  numCtx: arg("--num-ctx") ? Number(arg("--num-ctx")) : undefined,       // only for models whose own num_ctx is too small
 };
 const ONLY = arg("--id");
 const PROMPT = arg("--prompt") ?? "v1";
@@ -163,9 +164,9 @@ export function parseJsonGroups(raw: string, d = DEFAULTS.delimiter): { format: 
 
 // What kind of answer this was, before any F1 is read.
 //   echo: the stream came back as one group.  degenerate: (almost) every token is its own group.
-export function verdictOf(format: string, s: { modelGroups: number; streamSigns: number }): string {
+export function verdictOf(format: string, s: { modelGroups: number; streamSigns: number; truthGroups?: number }): string {
   while (format === "not_json") return "not_json";
-  while (s.modelGroups <= 1) return "echo";
+  while (s.modelGroups <= 1 || s.modelGroups < 0.1 * (s.truthGroups ?? 0)) return "echo";   // a handful of huge groups is still an echo
   while (s.modelGroups >= 0.9 * s.streamSigns) return "degenerate";
   return "segmented";
 }
@@ -290,14 +291,14 @@ async function runOne(meta: any) {
   const t0 = Date.now();
   const resp = await fetch(`${CFG.ollama}/api/generate`, { method: "POST", headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ model: CFG.model, prompt, stream: false,
-      options: { temperature: CFG.temperature, top_k: CFG.topK, num_predict: CFG.numPredict } }) });
+      options: { temperature: CFG.temperature, top_k: CFG.topK, num_predict: CFG.numPredict, ...(CFG.numCtx ? { num_ctx: CFG.numCtx } : {}) } }) });
   const body = await resp.text();
   let json: any = {};
   try { json = JSON.parse(body); } catch { json = { error: `reply was not JSON: ${body.slice(0, 200)}` }; }
   const raw: string = typeof json.response === "string" ? json.response : "";
   const e = evaluate(PROMPT, truth, raw);
   const rec = { id: meta.id, lane: meta.lane ?? "calibration", metric: "boundary_lift", model: CFG.model,
-    prompt: PROMPT, maxChars: CFG.maxInputChars, exampleGroups: examples.flat().length,
+    prompt: PROMPT, maxChars: CFG.maxInputChars, numCtx: CFG.numCtx ?? null, exampleGroups: examples.flat().length,
     at: new Date().toISOString(), ms: Date.now() - t0, done_reason: json.done_reason ?? null,
     http: resp.status, error: json.error ?? null, ...e, ...rawShape(raw), raw };
   console.log(`[calibrate] ${meta.id}: LIFT ${rec.lift}  F1 ${rec.f1} (every-sign ${rec.baseEveryF1}, fixed k=${rec.baseFixedK} ${rec.baseFixedF1})  P ${rec.precision}  R ${rec.recall}  groups ${rec.modelGroups}/${rec.truthGroups}  ${rec.prompt}/${rec.verdict}  dropped ${rec.dropped}  invented ${rec.invented}  ${rec.done_reason}  ${Math.round(rec.ms / 1000)}s${rec.error ? `  ERROR ${rec.error}` : ""}`);

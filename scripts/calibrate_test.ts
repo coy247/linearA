@@ -62,3 +62,8 @@ Deno.test("rescore adds lift without changing stored fields, and skips what it c
   const bad = rescore([{ ...stored.find(r => typeof r.raw === "string"), f1: 0.999, lift: undefined }], [{ id: stored.find(r => typeof r.raw === "string").id, path: undefined } as any].map(m => CONTROLS.find(c => c.id === m.id) ?? m), 8000);
   assertEquals(bad.added, 0);
 });
+
+Deno.test("a few huge groups against many true groups is 'echo', not 'segmented'", () => {
+  assertEquals(verdictOf("json", { modelGroups: 2, streamSigns: 677, truthGroups: 190 }), "echo");
+  assertEquals(verdictOf("json", { modelGroups: 94, streamSigns: 563, truthGroups: 108 }), "segmented");
+});
