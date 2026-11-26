@@ -39,3 +39,14 @@ Carried over: exit 124 or an HTTP error is no result (rerun once); dropped + inv
 inconclusive; a margin under 0.02 is not distinguishable on one sample.
 Scorer change in the same commit: an answer with fewer than a tenth of the true group count is now
 labelled `echo` (the two gemma4 Linear B records were labelled `segmented` under the old rule).
+
+## Result (added 2026-11-25 20:03:14 CST, after both runs)
+
+| Model | Verdict | Groups / words | Lift | Time |
+|---|---|---|---|---|
+| qwen2.5:7b | echo | 1 / 190 | −0.437 | 47s |
+| qwen3:8b | not_json | 0 / 190 | −0.437 | 129s |
+
+qwen2.5 returned the whole stream as one string (4 signs dropped). qwen3 began one string holding the
+stream and never closed it, so the reply is not valid JSON; it is the same echo. Neither passes.
+Per this file: the model lane for segmentation is closed on this machine. The lookup rule is the method.
