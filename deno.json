@@ -32,7 +32,8 @@
     "prescreen:ep01": "deno run --allow-read --allow-write --allow-net --allow-env scripts/prescreen.ts --episode episodes/ep01/script.md --id ep01",
     "prescreen:ep02": "deno run --allow-read --allow-write --allow-net --allow-env scripts/prescreen.ts --episode episodes/ep02/script.md --id ep02",
     "prescreen:ep01:json": "deno run --allow-read --allow-write --allow-net --allow-env scripts/prescreen.ts --episode episodes/ep01/script.md --id ep01 --json",
-    "release:check": "deno run --allow-read scripts/release_check.ts"
+    "release:check": "deno run --allow-read scripts/release_check.ts",
+    "voice:attest": "deno run --allow-read --allow-write src/video/voice-attest.ts"
   },
   "imports": {
     "../booLang-hardening/acceptable_range_governor.ts": "../booLang-hardening/core/acceptable_range_governor.ts",

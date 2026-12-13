@@ -1,145 +1,186 @@
 import { assertEquals, assertRejects, assertStringIncludes } from "https://deno.land/std@0.224.0/assert/mod.ts";
-import { generateAll, generateSegment, VOICE_MAP } from "./voice-gen.ts";
+import {
+  attest,
+  canonicalSettings,
+  generateAll,
+  loadVoiceConfig,
+  parseSidecar,
+  REQUEST_SHEET,
+  sha256Hex,
+  type VoiceConfig,
+} from "./voice-gen.ts";
 import type { VoiceLine } from "./script-parser.ts";
 
-// voice-gen.ts talks to a local Orpheus server and writes a .wav. These tests replace
-// fetch and Deno.writeFile, so they need neither the server nor write access.
-interface Call { url: string; method: string; body: Record<string, unknown> | null }
-interface Write { path: string; bytes: number[] }
-type Reply = (url: string) => Response;
+// The names below are test values. They are not the project's voice or Xero Dade's.
+const CFG: VoiceConfig = { app: "voiceStudio", voice: "test-voice-A", settings: { speed: "0.95", stability: "40" } };
+const OTHER_VOICE = "test-voice-B";
+const SCRIPT_PATH = "episodes/test/script.md";
+const SCRIPT_TEXT = "VOICE (Narrator): One.\nREIGN (Reign): Two.\n";
+const NOW = new Date("2026-12-13T00:00:00.000Z");
 
-async function withStubs(reply: Reply, run: (calls: Call[], writes: Write[]) => Promise<void>): Promise<void> {
-  const calls: Call[] = [];
-  const writes: Write[] = [];
-  const realFetch = globalThis.fetch;
-  const realWrite = Deno.writeFile;
-  globalThis.fetch = ((input: string | URL | Request, init?: RequestInit) => {
-    const url = String(input instanceof Request ? input.url : input);
-    calls.push({ url, method: init?.method ?? "GET", body: init?.body ? JSON.parse(String(init.body)) : null });
-    return Promise.resolve(reply(url));
-  }) as typeof fetch;
-  Deno.writeFile = ((path: string | URL, data: Uint8Array) => {
-    writes.push({ path: String(path), bytes: [...data] });
-    return Promise.resolve();
-  }) as typeof Deno.writeFile;
-  try {
-    await run(calls, writes);
-  } finally {
-    globalThis.fetch = realFetch;
-    Deno.writeFile = realWrite;
-  }
-}
-
-const WAV = new Uint8Array([82, 73, 70, 70]);
-const ready: Reply = (url) =>
-  url.endsWith("/health") ? Response.json({ status: "ready" }) : new Response(WAV, { status: 200 });
-
-const line = (segmentId: string, voiceId: string, text: string): VoiceLine => ({
+const line = (segmentId: string, speaker: string, text: string): VoiceLine => ({
   type: "voice",
-  speaker: voiceId,
-  voiceId,
+  speaker,
+  voiceId: speaker,
   text,
   segmentId,
 });
+const LINES = [line("seg_0000", "VOICE", "One."), line("seg_0002", "REIGN", "Two.")];
 
-Deno.test("VOICE_MAP has a voice and an emotion for all five character voices plus narrator", () => {
-  const expected = [
-    "Ed's Voice",
-    "Daniel (Enhanced)",
-    "Eddy (Spanish (Mexico))",
-    "Fred",
-    "Evan (Enhanced)",
-    "Ava (Enhanced)",
-  ];
-  assertEquals(Object.keys(VOICE_MAP).sort(), [...expected].sort());
-  for (const v of expected) {
-    assertEquals(typeof VOICE_MAP[v].voice, "string", `Missing voice for ${v}`);
-    assertEquals(typeof VOICE_MAP[v].emotion, "string", `Missing emotion for ${v}`);
+async function workspace(cfg: unknown = CFG): Promise<{ dir: string; cfgPath: string }> {
+  const root = await Deno.makeTempDir();
+  const dir = `${root}/audio`;
+  await Deno.mkdir(dir);
+  const cfgPath = `${root}/voice.json`;
+  await Deno.writeTextFile(cfgPath, JSON.stringify(cfg));
+  return { dir, cfgPath };
+}
+const render = (dir: string, id: string, bytes: number[]) => Deno.writeFile(`${dir}/${id}.wav`, new Uint8Array(bytes));
+const declare = (voice: string, settingsMatch = true) => ({
+  declaredVoice: voice,
+  ...(settingsMatch ? { settingsMatch: true as const } : {}),
+  scriptPath: SCRIPT_PATH,
+  scriptText: SCRIPT_TEXT,
+  now: NOW,
+});
+const sidecars = async (dir: string) =>
+  (await Array.fromAsync(Deno.readDir(dir))).map((e) => e.name).filter((n) => n.startsWith("seg_") && n.endsWith(".md")).sort();
+
+Deno.test("a config with the voice and settings blank blocks rendering and names the missing givens", async () => {
+  const { dir, cfgPath } = await workspace({ app: "voiceStudio" });
+  const err = await assertRejects(() => generateAll(LINES, dir, cfgPath), Error);
+  assertStringIncludes(err.message, "V3 (voice)");
+  assertStringIncludes(err.message, "V4 (settings)");
+  assertEquals((await Array.fromAsync(Deno.readDir(dir))).length, 0);
+});
+
+Deno.test("empty settings are a given (all defaults); a missing config file blocks", async () => {
+  const { cfgPath } = await workspace({ app: "voiceStudio", voice: "test-voice-A", settings: {} });
+  assertEquals(await loadVoiceConfig(cfgPath), { app: "voiceStudio", voice: "test-voice-A", settings: {} });
+  const err = await assertRejects(() => loadVoiceConfig(`${cfgPath}.absent`), Error);
+  assertStringIncludes(err.message, "not found");
+});
+
+Deno.test("with nothing rendered, generateAll stops, lists every line, and writes the request sheet", async () => {
+  const { dir, cfgPath } = await workspace();
+  const err = await assertRejects(() => generateAll(LINES, dir, cfgPath), Error);
+  assertStringIncludes(err.message, "2 of 2 voice segments are not ready");
+  assertStringIncludes(err.message, "seg_0000: not rendered");
+  assertStringIncludes(err.message, "seg_0002: not rendered");
+  const sheet = await Deno.readTextFile(`${dir}/${REQUEST_SHEET}`);
+  for (const expected of ["App: voiceStudio", "Voice: test-voice-A", "- speed: 0.95", "## seg_0000.wav", "One.", "## seg_0002.wav", "Two."]) {
+    assertStringIncludes(sheet, expected);
   }
 });
 
-Deno.test("generateSegment posts the text with the mapped voice and emotion", async () => {
-  await withStubs(ready, async (calls) => {
-    await generateSegment({
-      segmentId: "seg_0001",
-      voiceId: "Daniel (Enhanced)",
-      text: "Actually.",
-      outputPath: "/tmp/seg_0001.wav",
-    });
-    assertEquals(calls, [{
-      url: "http://127.0.0.1:5005/speak",
-      method: "POST",
-      body: { text: "Actually.", voice: "leo", emotion: "curious" },
-    }]);
+Deno.test("a rendered file with no sidecar is not ready", async () => {
+  const { dir, cfgPath } = await workspace();
+  await render(dir, "seg_0000", [1, 2, 3]);
+  const err = await assertRejects(() => generateAll(LINES, dir, cfgPath), Error);
+  assertStringIncludes(err.message, "seg_0000: rendered, not attested");
+  assertStringIncludes(err.message, "seg_0002: not rendered");
+});
+
+Deno.test("control: declaring the project's voice passes; declaring any other voice is refused and writes nothing", async () => {
+  const { dir, cfgPath } = await workspace();
+  await render(dir, "seg_0000", [1, 2, 3]);
+  await render(dir, "seg_0002", [4, 5, 6]);
+
+  const refused = await assertRejects(() => attest(LINES, dir, CFG, declare(OTHER_VOICE)), Error);
+  assertStringIncludes(refused.message, "is not this project's voice");
+  assertEquals(await sidecars(dir), []);
+  await assertRejects(() => generateAll(LINES, dir, cfgPath), Error);
+
+  const done = await attest(LINES, dir, CFG, declare(CFG.voice));
+  assertEquals(done, { written: ["seg_0000", "seg_0002"], skipped: [] });
+  assertEquals(await generateAll(LINES, dir, cfgPath), [
+    { segmentId: "seg_0000", voiceId: "VOICE", text: "One.", outputPath: `${dir}/seg_0000.wav` },
+    { segmentId: "seg_0002", voiceId: "REIGN", text: "Two.", outputPath: `${dir}/seg_0002.wav` },
+  ]);
+});
+
+Deno.test("attest is refused, and writes nothing, unless the settings are declared to match", async () => {
+  const { dir } = await workspace();
+  await render(dir, "seg_0000", [1, 2, 3]);
+  const err = await assertRejects(() => attest(LINES, dir, CFG, declare(CFG.voice, false)), Error);
+  assertStringIncludes(err.message, "--settings-match");
+  assertEquals(await sidecars(dir), []);
+});
+
+Deno.test("the sidecar records app, voice, settings, script and hashes", async () => {
+  const { dir } = await workspace();
+  await render(dir, "seg_0000", [1, 2, 3]);
+  const result = await attest(LINES, dir, CFG, declare(CFG.voice));
+  assertEquals(result, { written: ["seg_0000"], skipped: [{ segmentId: "seg_0002", reason: "not rendered" }] });
+  assertEquals(parseSidecar(await Deno.readTextFile(`${dir}/seg_0000.md`)), {
+    app: "voiceStudio",
+    voice: "test-voice-A",
+    settings: canonicalSettings(CFG.settings),
+    declared_by: "Ed, read from the app's screen",
+    script: SCRIPT_PATH,
+    script_sha256: await sha256Hex(SCRIPT_TEXT),
+    segment: "seg_0000",
+    text_sha256: await sha256Hex("One."),
+    audio: "seg_0000.wav",
+    audio_sha256: await sha256Hex(new Uint8Array([1, 2, 3])),
+    attested_utc: "2026-12-13T00:00:00.000Z",
   });
 });
 
-Deno.test("generateSegment uses the default voice for an unknown voiceId", async () => {
-  await withStubs(ready, async (calls) => {
-    await generateSegment({
-      segmentId: "seg_0002",
-      voiceId: "Totally Unknown",
-      text: "Hello.",
-      outputPath: "/tmp/seg_0002.wav",
-    });
-    assertEquals(calls[0].body, { text: "Hello.", voice: "dan", emotion: "normal" });
-  });
+Deno.test("attest never overwrites a sidecar", async () => {
+  const { dir } = await workspace();
+  await render(dir, "seg_0000", [1, 2, 3]);
+  await attest(LINES, dir, CFG, declare(CFG.voice));
+  const before = await Deno.readTextFile(`${dir}/seg_0000.md`);
+  await render(dir, "seg_0000", [9, 9, 9]);
+  const again = await attest(LINES, dir, CFG, { ...declare(CFG.voice), now: new Date("2027-01-01T00:00:00.000Z") });
+  assertEquals(again.skipped[0], { segmentId: "seg_0000", reason: "already attested" });
+  assertEquals(await Deno.readTextFile(`${dir}/seg_0000.md`), before);
 });
 
-Deno.test("generateSegment writes the returned audio, renaming .aiff to .wav", async () => {
-  await withStubs(ready, async (_calls, writes) => {
-    await generateSegment({
-      segmentId: "seg_0000",
-      voiceId: "Ed's Voice",
-      text: "Linear A has 8,885 signs.",
-      outputPath: "/tmp/seg_0000.aiff",
-    });
-    assertEquals(writes, [{ path: "/tmp/seg_0000.wav", bytes: [...WAV] }]);
-  });
+async function attestedWorkspace() {
+  const ws = await workspace();
+  await render(ws.dir, "seg_0000", [1, 2, 3]);
+  await render(ws.dir, "seg_0002", [4, 5, 6]);
+  await attest(LINES, ws.dir, CFG, declare(CFG.voice));
+  await generateAll(LINES, ws.dir, ws.cfgPath);
+  return ws;
+}
+
+Deno.test("an audio file changed after it was attested is not ready", async () => {
+  const { dir, cfgPath } = await attestedWorkspace();
+  await render(dir, "seg_0002", [4, 5, 7]);
+  const err = await assertRejects(() => generateAll(LINES, dir, cfgPath), Error);
+  assertStringIncludes(err.message, "1 of 2 voice segments are not ready");
+  assertStringIncludes(err.message, "seg_0002: the audio file changed since it was attested");
 });
 
-Deno.test("generateSegment throws with the segment id and server text, and writes nothing, on a failed reply", async () => {
-  const broken: Reply = () => new Response("model crashed", { status: 500 });
-  await withStubs(broken, async (_calls, writes) => {
-    const err = await assertRejects(
-      () => generateSegment({ segmentId: "seg_0003", voiceId: "Fred", text: "Hi.", outputPath: "/tmp/seg_0003.wav" }),
-      Error,
-    );
-    assertStringIncludes(err.message, "seg_0003");
-    assertStringIncludes(err.message, "model crashed");
-    assertEquals(writes, []);
-  });
+Deno.test("a line whose text changed after it was rendered is not ready", async () => {
+  const { dir, cfgPath } = await attestedWorkspace();
+  const edited = [LINES[0], line("seg_0002", "REIGN", "Two, actually.")];
+  const err = await assertRejects(() => generateAll(edited, dir, cfgPath), Error);
+  assertStringIncludes(err.message, "seg_0002: the line's text changed since it was rendered");
 });
 
-Deno.test("generateAll checks health once, then speaks each line in order into outputDir as .wav", async () => {
-  await withStubs(ready, async (calls, writes) => {
-    const segments = await generateAll(
-      [line("seg_0000", "Ed's Voice", "One."), line("seg_0001", "Ava (Enhanced)", "Two.")],
-      "/out/audio",
-    );
-    assertEquals(segments, [
-      { segmentId: "seg_0000", voiceId: "Ed's Voice", text: "One.", outputPath: "/out/audio/seg_0000.wav" },
-      { segmentId: "seg_0001", voiceId: "Ava (Enhanced)", text: "Two.", outputPath: "/out/audio/seg_0001.wav" },
-    ]);
-    assertEquals(calls.map((c) => c.url), [
-      "http://127.0.0.1:5005/health",
-      "http://127.0.0.1:5005/speak",
-      "http://127.0.0.1:5005/speak",
-    ]);
-    assertEquals(calls.slice(1).map((c) => c.body), [
-      { text: "One.", voice: "dan", emotion: "normal" },
-      { text: "Two.", voice: "zoe", emotion: "whisper" },
-    ]);
-    assertEquals(writes.map((w) => w.path), ["/out/audio/seg_0000.wav", "/out/audio/seg_0001.wav"]);
-  });
+Deno.test("a sidecar naming another voice, app or settings is not ready", async () => {
+  for (const [field, value, reason] of [
+    ["voice", OTHER_VOICE, "not this project's voice"],
+    ["app", "someOtherApp", 'not "voiceStudio"'],
+    ["settings", canonicalSettings({ speed: "1.0", stability: "40" }), "sidecar settings differ from V4"],
+  ]) {
+    const { dir, cfgPath } = await attestedWorkspace();
+    const path = `${dir}/seg_0000.md`;
+    const fields = parseSidecar(await Deno.readTextFile(path));
+    await Deno.writeTextFile(path, Object.entries({ ...fields, [field]: value }).map(([k, v]) => `${k}: ${v}`).join("\n") + "\n");
+    const err = await assertRejects(() => generateAll(LINES, dir, cfgPath), Error);
+    assertStringIncludes(err.message, `seg_0000: `);
+    assertStringIncludes(err.message, reason);
+  }
 });
 
-Deno.test("generateAll refuses to start, and speaks nothing, while the server is not ready", async () => {
-  const loading: Reply = () => Response.json({ status: "loading" });
-  await withStubs(loading, async (calls, writes) => {
-    const err = await assertRejects(() => generateAll([line("seg_0000", "Ed's Voice", "One.")], "/out/audio"), Error);
-    assertStringIncludes(err.message, "not reachable at http://127.0.0.1:5005");
-    assertEquals(calls.map((c) => c.url), ["http://127.0.0.1:5005/health"]);
-    assertEquals(writes, []);
-  });
+Deno.test("when the project's voice changes in the config, earlier renders stop being ready", async () => {
+  const { dir, cfgPath } = await attestedWorkspace();
+  await Deno.writeTextFile(cfgPath, JSON.stringify({ ...CFG, voice: OTHER_VOICE }));
+  const err = await assertRejects(() => generateAll(LINES, dir, cfgPath), Error);
+  assertStringIncludes(err.message, "2 of 2 voice segments are not ready");
 });
