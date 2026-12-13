@@ -56,6 +56,9 @@ const ARCHETYPES: Record<string, string> = {
   "MERIDIAN":   "THE ADJACENT",
   "BRAXXXTON":  "THE LINKEDIN",
   "VESSEL":     "THE WELLNESS",
+  // Name card only: no archetype label has been written for these two yet.
+  "MELISSA":    "",
+  "BARNABY":    "",
 };
 
 export interface VoiceSegmentOpts extends VideoDimensions {
