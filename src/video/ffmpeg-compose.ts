@@ -4,6 +4,16 @@ export const NOTO_LINEAR_A_FONT =
 export const TITLE_FONT =
   "/Volumes/Macintosh NVMe/edgarzaro/Library/Fonts/JetBrainsMonoNerdFont-Regular.ttf";
 
+import {
+  llPointSize,
+  LOWER_THIRD_HEIGHT_RATIO,
+  LOWER_THIRD_BOTTOM_MARGIN,
+  HORIZONTAL_PAD_RATIO,
+  SIGN_DISPLAY_SECS,
+  TITLE_CARD_SECS,
+} from "./layout.ts";
+import { SILENCE_SOURCE, stageAudioArgs } from "./stage.ts";
+
 const BG_COLOR      = "0x1a1008";
 const BG_HEX        = "#1a1008";
 const TEXT_COLOR    = "0xf5efe0";
@@ -20,6 +30,7 @@ interface VideoDimensions {
 
 export interface AudioOverBlackOpts extends VideoDimensions {
   audioPath: string;
+  position: number;  // stereo position of the speaker, -1 (left) to +1 (right); see stage.ts
   outputPath: string;
 }
 
@@ -31,6 +42,7 @@ export function buildAudioOverBlack(opts: AudioOverBlackOpts): string[] {
     "-shortest",
     "-c:v", "libx264",
     "-c:a", "aac",
+    ...stageAudioArgs(opts.position),
     "-pix_fmt", "yuv420p",
     opts.outputPath,
   ];
@@ -49,6 +61,7 @@ const ARCHETYPES: Record<string, string> = {
 export interface VoiceSegmentOpts extends VideoDimensions {
   speaker: string;   // character name, e.g. "REIGN" or "NARRATOR"
   audioPath: string;
+  position: number;  // stereo position of the speaker, -1 (left) to +1 (right); see stage.ts
   outputPath: string;
 }
 
@@ -67,11 +80,11 @@ export async function renderVoiceSegment(opts: VoiceSegmentOpts): Promise<void> 
   ];
 
   if (isCharacter) {
-    const barH    = Math.round(opts.height * 0.10);   // 10% height bar
-    const barY    = opts.height - barH - Math.round(opts.height * 0.06);
-    const nameSize = Math.round(opts.height * 0.045);
-    const roleSize = Math.round(opts.height * 0.022);
-    const padX    = Math.round(opts.width * 0.04);
+    const barH    = Math.round(opts.height * LOWER_THIRD_HEIGHT_RATIO);
+    const barY    = opts.height - barH - Math.round(opts.height * LOWER_THIRD_BOTTOM_MARGIN);
+    const nameSize = llPointSize(3, opts.height);
+    const roleSize = llPointSize(2, opts.height);
+    const padX    = Math.round(opts.width * HORIZONTAL_PAD_RATIO);
 
     // Terracotta bar
     magickArgs.push(
@@ -111,7 +124,8 @@ export async function renderVoiceSegment(opts: VoiceSegmentOpts): Promise<void> 
     "-loop", "1", "-i", pngPath,
     "-i", opts.audioPath,
     "-t", String(duration),
-    "-c:v", "libx264", "-c:a", "aac", "-pix_fmt", "yuv420p", "-vf", "fps=30",
+    "-c:v", "libx264", "-c:a", "aac", ...stageAudioArgs(opts.position),
+    "-pix_fmt", "yuv420p", "-vf", "fps=30",
     "-shortest",
     opts.outputPath,
   ]);
@@ -173,7 +187,7 @@ export interface SilenceOpts extends VideoDimensions {
 export function buildSilence(opts: SilenceOpts): string[] {
   return [
     "-f", "lavfi", "-i", `color=c=${BG_COLOR}:size=${opts.width}x${opts.height}:rate=30`,
-    "-f", "lavfi", "-i", "anullsrc=r=22050:cl=mono",
+    "-f", "lavfi", "-i", SILENCE_SOURCE,
     "-t", String(opts.durationSecs),
     "-c:v", "libx264", "-c:a", "aac",
     "-pix_fmt", "yuv420p",
@@ -228,7 +242,7 @@ export async function renderTitleCard(opts: TitleCardOpts): Promise<void> {
     "-size", `${opts.width}x${opts.height}`,
     `xc:${BG_HEX}`,
     "-font", TITLE_FONT,
-    "-pointsize", "72",
+    "-pointsize", String(llPointSize(4, opts.height)),
     "-fill", TEXT_HEX,
     "-gravity", "center",
     "-annotate", "0", opts.text,
@@ -236,7 +250,7 @@ export async function renderTitleCard(opts: TitleCardOpts): Promise<void> {
   ]);
   await runFfmpeg([
     "-loop", "1", "-i", pngPath,
-    "-f", "lavfi", "-i", "anullsrc=r=22050:cl=mono",
+    "-f", "lavfi", "-i", SILENCE_SOURCE,
     "-t", String(opts.durationSecs),
     "-c:v", "libx264", "-c:a", "aac", "-pix_fmt", "yuv420p", "-vf", "fps=30",
     opts.outputPath,
@@ -255,7 +269,7 @@ export async function renderSignDisplay(
     "-size", `${opts.width}x${opts.height}`,
     `xc:${BG_HEX}`,
     "-font", NOTO_LINEAR_A_FONT,
-    "-pointsize", "240",
+    "-pointsize", String(llPointSize(5, opts.height)),
     "-fill", SIGN_HEX,
     "-gravity", "center",
     "-annotate", "0", opts.sign,
@@ -263,7 +277,7 @@ export async function renderSignDisplay(
   ]);
   await runFfmpeg([
     "-loop", "1", "-i", pngPath,
-    "-f", "lavfi", "-i", "anullsrc=r=22050:cl=mono",
+    "-f", "lavfi", "-i", SILENCE_SOURCE,
     "-t", String(opts.durationSecs),
     "-c:v", "libx264", "-c:a", "aac", "-pix_fmt", "yuv420p", "-vf", "fps=30",
     opts.outputPath,

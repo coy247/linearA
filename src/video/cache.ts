@@ -2,7 +2,8 @@
  * Segment cache — fingerprint-based skip-if-unchanged.
  *
  * Each rendered segment gets a fingerprint: SHA-256 of all inputs that affect
- * its output (script text, voice ID, action instruction, dimensions). If the
+ * its output (script text, voice ID, action instruction, dimensions, the voice
+ * take's own hash, and the audio format and stereo position). If the
  * fingerprint matches the stored one and the output file exists, the segment
  * is skipped. This cuts ~60% of render cost on episode re-runs.
  */
@@ -16,6 +17,8 @@ export interface SegmentInputs {
   action?: string;
   width: number;
   height: number;
+  audioSha256?: string;  // hash of the voice take; a re-rendered take is a new segment
+  stage?: string;        // audio format, and for a voice its stereo position
 }
 
 export interface CacheEntry {
@@ -36,6 +39,8 @@ export async function fingerprint(inputs: SegmentInputs): Promise<string> {
     action: inputs.action ?? "",
     width: inputs.width,
     height: inputs.height,
+    audioSha256: inputs.audioSha256 ?? "",
+    stage: inputs.stage ?? "",
   });
   const buf = new TextEncoder().encode(canonical);
   const hash = await globalThis.crypto.subtle.digest("SHA-256", buf);

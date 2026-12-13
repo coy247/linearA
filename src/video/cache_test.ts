@@ -117,3 +117,15 @@ Deno.test("writeCache is atomic — uses tmp+rename", async () => {
   assertEquals(parsed.version, 1);
   assertEquals(typeof parsed.entries["seg_0000"].fingerprint, "string");
 });
+
+Deno.test("fingerprint differs when the voice take changes under the same text", async () => {
+  const a = await fingerprint({ ...BASE_INPUTS, audioSha256: "aa" });
+  const b = await fingerprint({ ...BASE_INPUTS, audioSha256: "bb" });
+  assertFalse(a === b);
+});
+
+Deno.test("fingerprint differs when the stereo position changes", async () => {
+  const a = await fingerprint({ ...BASE_INPUTS, stage: "2ch-48000Hz position=-0.4" });
+  const b = await fingerprint({ ...BASE_INPUTS, stage: "2ch-48000Hz position=0.4" });
+  assertFalse(a === b);
+});

@@ -13,7 +13,9 @@
  */
 
 import { parseScript }           from "./script-parser.ts";
-import { generateAll }           from "./voice-gen.ts";
+import { generateAll, sha256Hex } from "./voice-gen.ts";
+import { AUDIO_FORMAT_ID, loadStage, positionOf, speakersWithoutPosition } from "./stage.ts";
+import { SIGN_DISPLAY_SECS, TITLE_CARD_SECS } from "./layout.ts";
 import type { VoiceLine }        from "./script-parser.ts";
 import {
   buildAudioOverBlack,
@@ -85,7 +87,7 @@ await Deno.mkdir(dirOf(OUT), { recursive: true });
 const markdown = await Deno.readTextFile(SCRIPT);
 const lines    = parseScript(markdown);
 
-type SegKind = "voice" | "sign" | "title" | "silence";
+type SegKind = "voice" | "sign" | "title" | "silence" | "visual-note";
 
 interface Segment {
   id:        string;
@@ -115,15 +117,17 @@ for (const line of lines) {
 
     if (upper.startsWith("DISPLAY SIGN")) {
       const sign = instr.match(/DISPLAY SIGN\s+(.+)/i)?.[1]?.trim() ?? "𐝫";
-      segments.push({ id, kind: "sign", sign, durSecs: 3, audioPath, vidPath });
+      segments.push({ id, kind: "sign", sign, durSecs: SIGN_DISPLAY_SECS, audioPath, vidPath });
     } else if (upper.startsWith("TITLE CARD")) {
       const text = instr.match(/TITLE CARD[:\s]+(.+)/i)?.[1]?.trim() ?? "";
-      segments.push({ id, kind: "title", text, durSecs: 3, audioPath, vidPath });
+      segments.push({ id, kind: "title", text, durSecs: TITLE_CARD_SECS, audioPath, vidPath });
     } else if (upper.startsWith("PAUSE") || upper.startsWith("SILENCE")) {
       const secs = parseFloat(instr.match(/(\d+(?:\.\d+)?)/)?.[1] ?? "1");
       segments.push({ id, kind: "silence", durSecs: secs, audioPath, vidPath });
+    } else {
+      // Visual direction / b-roll / Remotion cue — not rendered yet, but logged in plan
+      segments.push({ id, kind: "visual-note", text: instr, audioPath, vidPath });
     }
-    // Other ACTION lines (b-roll prompts, Remotion cues, etc.) are skipped in this pass
   }
 }
 
@@ -136,12 +140,26 @@ if (DRY) console.log("  DRY RUN\n");
 for (const s of segments) {
   const label = s.kind === "voice"
     ? `${s.speaker ?? s.voiceId}: "${(s.text ?? "").slice(0, 55)}"`
-    : s.kind === "sign"    ? `SIGN ${s.sign}`
-    : s.kind === "title"   ? `TITLE "${s.text}"`
+    : s.kind === "sign"         ? `SIGN ${s.sign}`
+    : s.kind === "title"        ? `TITLE "${s.text}"`
+    : s.kind === "visual-note"  ? `⚠ UNRENDERED: ${(s.text ?? "").slice(0, 55)}`
     : `SILENCE ${s.durSecs}s`;
-  console.log(`  ${s.id}  [${s.kind.toUpperCase().padEnd(7)}]  ${label}`);
+  console.log(`  ${s.id}  [${s.kind.toUpperCase().padEnd(12)}]  ${label}`);
 }
 console.log();
+
+// ── Stage: every speaker needs a stereo position ─────────────────────────────
+
+const NARRATOR = "NARRATOR";
+const stage = await loadStage();
+const unplaced = speakersWithoutPosition(
+  segments.filter(s => s.kind === "voice").map(s => s.speaker ?? NARRATOR),
+  stage,
+);
+if (unplaced.length > 0) {
+  console.error(`No stage position in config/stage.json for: ${unplaced.join(", ")}. Rendering is blocked.`);
+  Deno.exit(1);
+}
 
 if (DRY) Deno.exit(0);
 
@@ -159,12 +177,21 @@ const dims = { width: WIDTH, height: HEIGHT };
 console.log(`Rendering ${segments.length} segments...`);
 
 for (const s of segments) {
+  if (s.kind === "visual-note") {
+    console.log(`  ${s.id}  DEFERRED  ${(s.text ?? "").slice(0, 60)}`);
+    continue;
+  }
+
+  const isVoice  = s.kind === "voice";
+  const position = isVoice ? positionOf(s.speaker ?? NARRATOR, stage) : undefined;
   const cacheKey = {
     segmentId: s.id,
     text:      s.text ?? s.sign ?? String(s.durSecs),
     voiceId:   s.voiceId ?? "",
     action:    s.kind,
     ...dims,
+    audioSha256: isVoice ? await sha256Hex(await Deno.readFile(s.audioPath)) : undefined,
+    stage:       position === undefined ? AUDIO_FORMAT_ID : `${AUDIO_FORMAT_ID} position=${position}`,
   };
 
   if (await isCached(CACHE_PATH, cacheKey, s.vidPath)) {
@@ -174,12 +201,12 @@ for (const s of segments) {
 
   console.log(`  ${s.id}  RENDER  ${s.kind}`);
 
-  if (s.kind === "voice") {
-    const isNarrator = (s.speaker ?? "NARRATOR").toUpperCase() === "NARRATOR";
+  if (position !== undefined) {
+    const isNarrator = (s.speaker ?? NARRATOR).toUpperCase() === NARRATOR;
     if (isNarrator) {
-      await runFfmpeg(buildAudioOverBlack({ audioPath: s.audioPath, outputPath: s.vidPath, ...dims }));
+      await runFfmpeg(buildAudioOverBlack({ audioPath: s.audioPath, position, outputPath: s.vidPath, ...dims }));
     } else {
-      await renderVoiceSegment({ speaker: s.speaker ?? "NARRATOR", audioPath: s.audioPath, outputPath: s.vidPath, ...dims });
+      await renderVoiceSegment({ speaker: s.speaker ?? NARRATOR, audioPath: s.audioPath, position, outputPath: s.vidPath, ...dims });
     }
   } else if (s.kind === "sign") {
     await renderSignDisplay({ sign: s.sign ?? "𐝫", durationSecs: s.durSecs ?? 3, outputPath: s.vidPath, ...dims });
@@ -196,7 +223,9 @@ for (const s of segments) {
 
 console.log(`\nConcatenating → ${OUT}`);
 const cwd = Deno.cwd();
-const absPaths = segments.map(s => s.vidPath.startsWith("/") ? s.vidPath : `${cwd}/${s.vidPath}`);
+const absPaths = segments
+  .filter(s => s.kind !== "visual-note")
+  .map(s => s.vidPath.startsWith("/") ? s.vidPath : `${cwd}/${s.vidPath}`);
 const absOut   = OUT.startsWith("/") ? OUT : `${cwd}/${OUT}`;
 await writeConcatList({ segmentPaths: absPaths, listPath: LIST_PATH, outputPath: absOut });
 await runFfmpeg(concatCmd({ segmentPaths: absPaths, listPath: LIST_PATH, outputPath: absOut }));
