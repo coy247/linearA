@@ -168,10 +168,9 @@ export async function hermesTokenize(input: HermesTokenizeInput): Promise<Hermes
       options: {
         temperature:    0.2,   // low temp for deterministic segmentation
         top_k:          20,
-        num_ctx:        8192,
         // indus_valley: 4096 natural stop (~119 groups); linear_a pre-merged: 5800 covers ~78 groups of 15 signs
         // others: 4096 default
-        num_predict:    input.corpusId === "linear_a" ? 5800 : 4096,
+        num_predict:    -1,    // bounded only by the model's own num_ctx (Modelfile); capture 2026-11-24
       },
     }),
     signal: AbortSignal.timeout(1200_000),  // 20min — cold-start + up to 8192 predicted tokens at 8-12 tok/s
