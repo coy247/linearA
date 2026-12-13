@@ -33,5 +33,13 @@
     "prescreen:ep02": "deno run --allow-read --allow-write --allow-net --allow-env scripts/prescreen.ts --episode episodes/ep02/script.md --id ep02",
     "prescreen:ep01:json": "deno run --allow-read --allow-write --allow-net --allow-env scripts/prescreen.ts --episode episodes/ep01/script.md --id ep01 --json",
     "release:check": "deno run --allow-read scripts/release_check.ts"
+  },
+  "imports": {
+    "../booLang-hardening/acceptable_range_governor.ts": "../booLang-hardening/core/acceptable_range_governor.ts",
+    "../booLang-hardening/prng.ts": "../booLang-hardening/core/prng.ts",
+    "../booLang-hardening/light_length.ts": "../booLang-hardening/core/light_length.ts",
+    "../booLang-hardening/bij6.ts": "../booLang-hardening/core/bij6.ts",
+    "../booLang-hardening/canonical_octet.ts": "../booLang-hardening/core/canonical_octet.ts",
+    "../booLang-hardening/pressure_gate.ts": "../booLang-hardening/core/pressure_gate.ts"
   }
 }
